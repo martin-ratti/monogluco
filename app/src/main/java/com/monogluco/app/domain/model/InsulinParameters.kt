@@ -33,6 +33,7 @@ data class InsulinParameters(
     val maxSafeDoseUnits: Double = 15.0,
     val penStepUnits: PenStep = PenStep.ONE_UNIT,
     val roundingMode: DoseRoundingMode = DoseRoundingMode.NEAREST,
+    val activeInsulinEnabled: Boolean = false,
     val activeInsulinDurationHours: Double = 4.0,
     val exerciseReductionPercent: Int = 20,
     val isVoiceMuted: Boolean = true,

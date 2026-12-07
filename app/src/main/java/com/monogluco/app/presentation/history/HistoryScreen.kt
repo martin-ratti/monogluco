@@ -133,25 +133,25 @@ fun HistoryScreen(
                         normalMin = state.parameters.normalRangeMinMgDl,
                         normalMax = state.parameters.normalRangeMaxMgDl,
                         onExportPdf = {
-                            HistoryReportExporter.sharePdfReport(
-                                context = context,
-                                records = state.records,
-                                stats = state.stats,
-                                params = state.parameters,
-                                period = state.selectedPeriod
-                            ).onFailure {
-                                scope.launch {
+                            scope.launch {
+                                HistoryReportExporter.sharePdfReport(
+                                    context = context,
+                                    records = state.records,
+                                    stats = state.stats,
+                                    params = state.parameters,
+                                    period = state.selectedPeriod
+                                ).onFailure {
                                     snackbarHostState.showSnackbar("No se pudo generar el PDF")
                                 }
                             }
                         },
                         onExportCsv = {
-                            HistoryReportExporter.shareCsvReport(
-                                context = context,
-                                records = state.records,
-                                params = state.parameters
-                            ).onFailure {
-                                scope.launch {
+                            scope.launch {
+                                HistoryReportExporter.shareCsvReport(
+                                    context = context,
+                                    records = state.records,
+                                    params = state.parameters
+                                ).onFailure {
                                     snackbarHostState.showSnackbar("No se pudo generar el archivo CSV")
                                 }
                             }

@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.calculator
 
+import androidx.compose.runtime.Immutable
 import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.CommonFoodItem
 import com.monogluco.app.domain.model.DayTimeSlot
@@ -24,6 +25,7 @@ enum class QuickExtraOption(
     }
 }
 
+@Immutable
 data class SelectedCatalogFood(
     val item: CommonFoodItem,
     val quantity: Int = 1
@@ -39,6 +41,7 @@ data class SelectedCatalogFood(
         get() = if (quantity > 1) "${quantity}x ${item.name}" else item.name
 }
 
+@Immutable
 data class CalculatorUiState(
     val glucoseInput: String = "",
     val availableMeals: List<MealPreset> = emptyList(),

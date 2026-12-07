@@ -8,7 +8,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.monogluco.app.domain.model.DefaultMeals
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -25,57 +28,85 @@ class MonoGlucoDataStore(context: Context) {
         encodeDefaults = true
     }
 
-    fun observeParameters(): Flow<InsulinParametersDto> = dataStore.data.map { prefs ->
-        val raw = prefs[KEY_PARAMETERS]
-        if (raw.isNullOrBlank()) {
-            InsulinParametersDto()
-        } else {
-            runCatching { json.decodeFromString<InsulinParametersDto>(raw) }
-                .getOrDefault(InsulinParametersDto())
-        }
+    private val defaultMealDtos: List<MealPresetDto> by lazy {
+        DefaultMeals.list.map { it.toDto() }
     }
+
+    fun observeParameters(): Flow<InsulinParametersDto> = dataStore.data
+        .map { prefs -> prefs[KEY_PARAMETERS] }
+        .distinctUntilChanged()
+        .map { raw ->
+            if (raw.isNullOrBlank()) {
+                InsulinParametersDto()
+            } else {
+                runCatching { json.decodeFromString<InsulinParametersDto>(raw) }
+                    .getOrDefault(InsulinParametersDto())
+            }
+        }
+        .flowOn(Dispatchers.Default)
 
     suspend fun saveParameters(dto: InsulinParametersDto) {
+        val encoded = json.encodeToString(dto)
         dataStore.edit { prefs ->
-            prefs[KEY_PARAMETERS] = json.encodeToString(dto)
+            prefs[KEY_PARAMETERS] = encoded
         }
     }
 
-    fun observeMeals(): Flow<List<MealPresetDto>> = dataStore.data.map { prefs ->
-        val raw = prefs[KEY_MEALS]
-        if (raw == null) {
-            DefaultMeals.list.map { it.toDto() }
-        } else {
-            runCatching { json.decodeFromString<List<MealPresetDto>>(raw) }
-                .getOrDefault(DefaultMeals.list.map { it.toDto() })
+    fun observeMeals(): Flow<List<MealPresetDto>> = dataStore.data
+        .map { prefs -> prefs[KEY_MEALS] }
+        .distinctUntilChanged()
+        .map { raw ->
+            if (raw == null) {
+                defaultMealDtos
+            } else {
+                runCatching { json.decodeFromString<List<MealPresetDto>>(raw) }
+                    .getOrDefault(defaultMealDtos)
+            }
         }
-    }
+        .flowOn(Dispatchers.Default)
 
-    suspend fun saveMeals(meals: List<MealPresetDto>) {
+    suspend fun updateMeals(transform: (List<MealPresetDto>) -> List<MealPresetDto>) {
         dataStore.edit { prefs ->
-            prefs[KEY_MEALS] = json.encodeToString(meals)
+            val raw = prefs[KEY_MEALS]
+            val current = if (raw == null) {
+                defaultMealDtos
+            } else {
+                runCatching { json.decodeFromString<List<MealPresetDto>>(raw) }
+                    .getOrDefault(defaultMealDtos)
+            }
+            prefs[KEY_MEALS] = json.encodeToString(transform(current))
         }
     }
 
-    fun observeHistory(): Flow<List<DoseRecordDto>> = dataStore.data.map { prefs ->
-        val raw = prefs[KEY_HISTORY]
-        if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            runCatching { json.decodeFromString<List<DoseRecordDto>>(raw) }
-                .getOrDefault(emptyList())
+    fun observeHistory(): Flow<List<DoseRecordDto>> = dataStore.data
+        .map { prefs -> prefs[KEY_HISTORY] }
+        .distinctUntilChanged()
+        .map { raw ->
+            if (raw.isNullOrBlank()) {
+                emptyList()
+            } else {
+                runCatching { json.decodeFromString<List<DoseRecordDto>>(raw) }
+                    .getOrDefault(emptyList())
+            }
         }
-    }
+        .flowOn(Dispatchers.Default)
 
-    suspend fun saveHistory(records: List<DoseRecordDto>) {
+    suspend fun updateHistory(transform: (List<DoseRecordDto>) -> List<DoseRecordDto>) {
         dataStore.edit { prefs ->
-            prefs[KEY_HISTORY] = json.encodeToString(records)
+            val raw = prefs[KEY_HISTORY]
+            val current = if (raw.isNullOrBlank()) {
+                emptyList()
+            } else {
+                runCatching { json.decodeFromString<List<DoseRecordDto>>(raw) }
+                    .getOrDefault(emptyList())
+            }
+            prefs[KEY_HISTORY] = json.encodeToString(transform(current))
         }
     }
 
-    fun observeLastBasalTimestamp(): Flow<Long?> = dataStore.data.map { prefs ->
-        prefs[KEY_LAST_BASAL_TIMESTAMP]
-    }
+    fun observeLastBasalTimestamp(): Flow<Long?> = dataStore.data
+        .map { prefs -> prefs[KEY_LAST_BASAL_TIMESTAMP] }
+        .distinctUntilChanged()
 
     suspend fun saveLastBasalTimestamp(epochMillis: Long?) {
         dataStore.edit { prefs ->

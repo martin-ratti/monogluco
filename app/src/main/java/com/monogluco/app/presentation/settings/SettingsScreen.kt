@@ -89,6 +89,7 @@ fun SettingsScreen(
     var isfText by remember(params) { mutableStateOf(params.sensitivityFactorMgDlPerUnit.toString()) }
     var carbRatioText by remember(params) { mutableStateOf(params.carbRatioGramsPerUnit.toString()) }
     var maxDoseText by remember(params) { mutableStateOf(UnitsFormatter.format(params.maxSafeDoseUnits)) }
+    var activeInsulinEnabled by remember(params) { mutableStateOf(params.activeInsulinEnabled) }
     var activeHoursText by remember(params) { mutableStateOf(UnitsFormatter.format(params.activeInsulinDurationHours)) }
     var exercisePctText by remember(params) { mutableStateOf(params.exerciseReductionPercent.toString()) }
     var selectedPenStep by remember(params) { mutableStateOf(params.penStepUnits) }
@@ -590,18 +591,44 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
-                        value = activeHoursText,
-                        onValueChange = { activeHoursText = it },
-                        label = { Text("Duración de insulina activa") },
-                        suffix = { Text("hs") },
-                        enabled = isEditUnlocked,
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Descontar insulina activa",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Desactivado por defecto. Si lo activás, resta el efecto remanente de dosis recientes",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = activeInsulinEnabled,
+                            onCheckedChange = { if (isEditUnlocked) activeInsulinEnabled = it },
+                            enabled = isEditUnlocked
+                        )
+                    }
+
+                    AnimatedVisibility(visible = activeInsulinEnabled) {
+                        OutlinedTextField(
+                            value = activeHoursText,
+                            onValueChange = { activeHoursText = it },
+                            label = { Text("Duración de insulina activa") },
+                            suffix = { Text("hs") },
+                            enabled = isEditUnlocked,
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     OutlinedTextField(
                         value = exercisePctText,
@@ -629,6 +656,7 @@ fun SettingsScreen(
                         maxSafeDose = maxDoseText.replace(',', '.').toDoubleOrNull() ?: params.maxSafeDoseUnits,
                         penStep = selectedPenStep,
                         roundingMode = selectedRounding,
+                        activeInsulinEnabled = activeInsulinEnabled,
                         activeInsulinHours = activeHoursText.replace(',', '.').toDoubleOrNull()
                             ?: params.activeInsulinDurationHours,
                         exerciseReductionPercent = exercisePctText.toIntOrNull()

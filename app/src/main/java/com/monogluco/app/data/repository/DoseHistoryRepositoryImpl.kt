@@ -5,8 +5,9 @@ import com.monogluco.app.data.local.toDomain
 import com.monogluco.app.data.local.toDto
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.repository.DoseHistoryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 class DoseHistoryRepositoryImpl(
@@ -14,19 +15,25 @@ class DoseHistoryRepositoryImpl(
 ) : DoseHistoryRepository {
 
     override fun observeHistory(): Flow<List<DoseRecord>> =
-        dataStore.observeHistory().map { list ->
-            list.map { it.toDomain() }.sortedByDescending { it.timestampEpochMillis }
-        }
+        dataStore.observeHistory()
+            .map { list ->
+                list.map { it.toDomain() }.sortedByDescending { it.timestampEpochMillis }
+            }
+            .flowOn(Dispatchers.Default)
 
     override suspend fun addRecord(record: DoseRecord) {
-        val current = dataStore.observeHistory().first().toMutableList()
-        current.add(0, record.toDto())
-        dataStore.saveHistory(current.take(MAX_STORED_RECORDS))
+        dataStore.updateHistory { current ->
+            buildList(capacity = minOf(current.size + 1, MAX_STORED_RECORDS)) {
+                add(record.toDto())
+                addAll(current.take(MAX_STORED_RECORDS - 1))
+            }
+        }
     }
 
     override suspend fun deleteRecord(id: String) {
-        val updated = dataStore.observeHistory().first().filterNot { it.id == id }
-        dataStore.saveHistory(updated)
+        dataStore.updateHistory { current ->
+            current.filterNot { it.id == id }
+        }
     }
 
     override fun observeLastBasalTimestamp(): Flow<Long?> =

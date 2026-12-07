@@ -1,9 +1,9 @@
 package com.monogluco.app.presentation.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -31,10 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +57,6 @@ import com.monogluco.app.presentation.theme.RosePrimaryDark
 import com.monogluco.app.presentation.theme.RoseTextPrimary
 import com.monogluco.app.presentation.theme.SafeGreen
 import com.monogluco.app.presentation.theme.WarningAmber
-import kotlinx.coroutines.delay
 
 @Composable
 fun MonkeyAvatarCard(
@@ -208,21 +204,24 @@ private fun MaleMonkeyFaceCanvas(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    // Breve animación de habla SOLO cuando cambia el mensaje (no aletea infinito en silencio)
-    var isSpeakingBurst by remember { mutableStateOf(false) }
+    // Animación finita de habla: solo corre ~750ms cuando cambia el mensaje y luego 0 costo en idle
+    val speechMouthAnim = remember { Animatable(0f) }
     LaunchedEffect(messageKey, mood) {
         if (mood == MonkeyMood.SPEAKING_DOSE || mood == MonkeyMood.HYPO_ALERT) {
-            isSpeakingBurst = true
-            delay(750)
-            isSpeakingBurst = false
+            repeat(3) {
+                speechMouthAnim.animateTo(1f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+                speechMouthAnim.animateTo(0.2f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+            }
+            speechMouthAnim.animateTo(0f, tween(durationMillis = 140))
         } else {
-            isSpeakingBurst = false
+            speechMouthAnim.snapTo(0f)
         }
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "monkeyIdle")
 
-    val bobOffset by infiniteTransition.animateFloat(
+    // Sin 'by': se lee únicamente dentro del bloque Canvas (fase Draw -> 0 recomposiciones por frame)
+    val bobOffsetState = infiniteTransition.animateFloat(
         initialValue = -1.8f,
         targetValue = 1.8f,
         animationSpec = infiniteRepeatable(
@@ -230,26 +229,6 @@ private fun MaleMonkeyFaceCanvas(
             repeatMode = RepeatMode.Reverse
         ),
         label = "bobOffset"
-    )
-
-    val talkPulse by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "talkPulse"
-    )
-
-    val mouthOpenness by animateFloatAsState(
-        targetValue = when {
-            isSpeakingBurst -> talkPulse
-            mood == MonkeyMood.TYPO_BLOCKED -> 0.85f
-            else -> 0f
-        },
-        animationSpec = tween(durationMillis = 180),
-        label = "mouthOpenness"
     )
 
     Box(
@@ -265,7 +244,9 @@ private fun MaleMonkeyFaceCanvas(
             val w = size.width
             val h = size.height
             val cx = w / 2f
-            val cy = h / 2f + 2f + bobOffset
+            val cy = h / 2f + 2f + bobOffsetState.value
+            val mouthOpenness = speechMouthAnim.value
+            val isSpeakingBurst = mouthOpenness > 0.02f
 
             val headRadius = w * 0.32f
             val earRadius = w * 0.13f

@@ -12,6 +12,8 @@ import com.monogluco.app.domain.model.HistoryPeriodFilter
 import com.monogluco.app.domain.model.HistoryStats
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.usecase.UnitsFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Instant
@@ -24,13 +26,28 @@ object HistoryReportExporter {
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
     private val fileStampFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm")
 
-    fun sharePdfReport(
+    suspend fun sharePdfReport(
         context: Context,
         records: List<DoseRecord>,
         stats: HistoryStats,
         params: InsulinParameters,
         period: HistoryPeriodFilter
     ): Result<Unit> = runCatching {
+        val pdfFile = withContext(Dispatchers.IO) {
+            generatePdfFile(context, records, stats, params, period)
+        }
+        withContext(Dispatchers.Main) {
+            shareFile(context, pdfFile, "application/pdf", "Compartir reporte PDF")
+        }
+    }
+
+    private fun generatePdfFile(
+        context: Context,
+        records: List<DoseRecord>,
+        stats: HistoryStats,
+        params: InsulinParameters,
+        period: HistoryPeriodFilter
+    ): File {
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
         val stamp = LocalDateTime.now().format(fileStampFormatter)
         val pdfFile = File(reportsDir, "MonoGluco_Reporte_$stamp.pdf")
@@ -154,38 +171,42 @@ object HistoryReportExporter {
             document.writeTo(out)
         }
         document.close()
-
-        shareFile(context, pdfFile, "application/pdf", "Compartir reporte PDF")
+        return pdfFile
     }
 
-    fun shareCsvReport(
+    suspend fun shareCsvReport(
         context: Context,
         records: List<DoseRecord>,
         params: InsulinParameters
     ): Result<Unit> = runCatching {
-        val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
-        val stamp = LocalDateTime.now().format(fileStampFormatter)
-        val csvFile = File(reportsDir, "MonoGluco_Historial_$stamp.csv")
+        val csvFile = withContext(Dispatchers.IO) {
+            val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            val stamp = LocalDateTime.now().format(fileStampFormatter)
+            val file = File(reportsDir, "MonoGluco_Historial_$stamp.csv")
 
-        val builder = StringBuilder()
-        builder.appendLine("FechaHora,Glucemia_mg_dL,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle")
-        records.forEach { rec ->
-            val dateStr = Instant.ofEpochMilli(rec.timestampEpochMillis)
-                .atZone(ZoneId.systemDefault())
-                .format(dateTimeFormatter)
-            val statusStr = when {
-                rec.glucoseMgDl < params.normalRangeMinMgDl -> "Baja"
-                rec.glucoseMgDl <= params.normalRangeMaxMgDl -> "En rango"
-                else -> "Alta"
+            val builder = StringBuilder()
+            builder.appendLine("FechaHora,Glucemia_mg_dL,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle")
+            records.forEach { rec ->
+                val dateStr = Instant.ofEpochMilli(rec.timestampEpochMillis)
+                    .atZone(ZoneId.systemDefault())
+                    .format(dateTimeFormatter)
+                val statusStr = when {
+                    rec.glucoseMgDl < params.normalRangeMinMgDl -> "Baja"
+                    rec.glucoseMgDl <= params.normalRangeMaxMgDl -> "En rango"
+                    else -> "Alta"
+                }
+                val escapedMeal = "\"" + rec.mealSummary.replace("\"", "\"\"") + "\""
+                builder.appendLine(
+                    "$dateStr,${rec.glucoseMgDl},$statusStr,${rec.correctionUnits},${rec.mealUnits},${rec.appliedUnits},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal"
+                )
             }
-            val escapedMeal = "\"" + rec.mealSummary.replace("\"", "\"\"") + "\""
-            builder.appendLine(
-                "$dateStr,${rec.glucoseMgDl},$statusStr,${rec.correctionUnits},${rec.mealUnits},${rec.appliedUnits},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal"
-            )
-        }
 
-        csvFile.writeText(builder.toString(), Charsets.UTF_8)
-        shareFile(context, csvFile, "text/csv", "Compartir historial CSV")
+            file.writeText(builder.toString(), Charsets.UTF_8)
+            file
+        }
+        withContext(Dispatchers.Main) {
+            shareFile(context, csvFile, "text/csv", "Compartir historial CSV")
+        }
     }
 
     private fun shareFile(

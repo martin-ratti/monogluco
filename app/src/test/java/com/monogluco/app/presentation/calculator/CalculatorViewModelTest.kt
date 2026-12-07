@@ -63,6 +63,7 @@ class CalculatorViewModelTest {
             reminderScheduler = reminderScheduler,
             calculateBolusUseCase = CalculateBolusUseCase(),
             calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
             clockMillis = { fakeClock },
             zoneId = ZoneOffset.UTC
         )
@@ -85,8 +86,14 @@ class CalculatorViewModelTest {
         assertEquals(1, historyRepo.records.value.size)
         assertEquals(4.0, historyRepo.records.value.first().appliedUnits, 0.001)
         assertEquals("", viewModel.uiState.value.glucoseInput)
-        assertEquals(4.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
+        // Por defecto activeInsulinEnabled = false -> no descuenta insulina activa
+        assertEquals(0.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
         assertEquals(120, reminderScheduler.lastPostDoseDelayMinutes)
+
+        // Si el usuario la habilita en Ajustes, entonces sí calcula insulina activa
+        settingsRepo.updateParameters(settingsRepo.state.value.copy(activeInsulinEnabled = true))
+        advanceUntilIdle()
+        assertEquals(4.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
 
         collectJob.cancel()
     }
@@ -106,6 +113,7 @@ class CalculatorViewModelTest {
             reminderScheduler = FakeReminderScheduler(),
             calculateBolusUseCase = CalculateBolusUseCase(),
             calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
             clockMillis = { fakeClock },
             zoneId = ZoneOffset.UTC
         )
@@ -142,6 +150,7 @@ class CalculatorViewModelTest {
             reminderScheduler = FakeReminderScheduler(),
             calculateBolusUseCase = CalculateBolusUseCase(),
             calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
             clockMillis = { 1_765_100_000_000L },
             zoneId = ZoneOffset.UTC
         )

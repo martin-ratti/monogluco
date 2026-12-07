@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.meals
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.monogluco.app.domain.model.InsulinParameters
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@Immutable
 data class MealsUiState(
     val meals: List<MealPreset> = emptyList(),
     val parameters: InsulinParameters = InsulinParameters()

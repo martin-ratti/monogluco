@@ -1,11 +1,11 @@
 # 📋 MonoGluco — Estado de Avance (Qué se hizo y qué falta)
 
-**Versión actual:** `v0.2.0` (Avatar masculino, congruencia total, estadísticas, PDF/CSV, recordatorios, franjas horarias y buscador offline)  
+**Versión actual:** `v0.2.1` (Optimización de rendimiento/batería/R8 + Insulina activa opcional apagada por defecto)  
 **Última actualización:** 07/12/2026
 
 ---
 
-## ✅ Qué ya está hecho (`v0.1.0` → `v0.2.0`)
+## ✅ Qué ya está hecho (`v0.1.0` → `v0.2.1`)
 
 ### 1. Identidad Visual, Avatar Masculino y UX
 - [x] Proyecto Android nativo en **Kotlin 2.2.10 + Jetpack Compose (Material 3) + AGP 9.4.1 + Gradle 9.6.0** con **Clean Architecture** (`domain` Kotlin puro, `data`, `presentation`, `di`).
@@ -27,15 +27,21 @@
 ### 3. Comidas, Porciones y Seguridad
 - [x] **Porciones `Chica` / `Mediana` / `Grande` con mini-ejemplos cotidianos** por plato, editables en **Mis comidas**.
 - [x] **Extras claros + Buscador offline de alimentos fuera de casa (`CommonFoodsCatalog`):** Opciones rápidas con ejemplos (*Poquito*, *Postre o vaso dulce*, *Postre grande*) + buscador integrado con 24 alimentos cotidianos argentinos (empanadas, arroz, ñoquis, helado, alfajor, etc.) con selector de cantidad.
-- [x] **Protecciones de seguridad:** Alerta de hipoglucemia (`0 U`) debajo del mínimo normal, bloqueo anti-error de tipeo (`< 20` o `> 600`), insulina activa (IOB), tope máximo de seguridad, candado en Ajustes y **diálogos de confirmación antes de borrar** comidas o registros.
+- [x] **Protecciones de seguridad:** Alerta de hipoglucemia (`0 U`) debajo del mínimo normal, bloqueo anti-error de tipeo (`< 20` o `> 600`), **insulina activa (IOB) opcional y desactivada por defecto** (con switch en Ajustes por si algún día se quiere usar), tope máximo de seguridad, candado en Ajustes y **diálogos de confirmación antes de borrar** comidas o registros.
+- [x] **Optimización integral de rendimiento y batería:**
+  - `DataStore` con `distinctUntilChanged()` por clave antes de parsear JSON, parseo y ordenamiento en `Dispatchers.Default`, y escrituras atómicas.
+  - `MonkeyAvatarCard` optimizado a 0 recomposiciones en fase de composición (dibujo directo en `Canvas` + `Animatable` finito que queda en reposo total cuando no habla).
+  - `@Immutable` en los `UiState` y flujo desacoplado de historial en `CalculatorViewModel` para tipeo instantáneo sin re-escanear registros en cada tecla.
+  - Generación de PDF y CSV movida a `Dispatchers.IO` sin bloquear la UI.
+  - Minificación R8 y `shrinkResources` habilitados en compilación `release`.
 
 ### 4. Historial, Estadísticas y Reporte Médico
 - [x] **Estadísticas visuales en Historial (`CalculateHistoryStatsUseCase`):** Filtro `7 días / 30 días / Todo`, barra tricolor de `% en rango / baja / alta`, promedio de glucemia en mg/dL y contador de racha actual.
 - [x] **Exportación para el diabetólogo (`HistoryReportExporter`):** Generación de **PDF médico** (con encabezado, parámetros, resumen y tabla paginada) y **CSV**, compartibles en 1 toque por WhatsApp o mail.
 
 ### 5. Calidad y Pruebas
-- [x] Suite de **26 tests unitarios** cubriendo cálculos, congruencia de diálogos/caras, franjas horarias, insulina activa, estadísticas, historial, buscador y onboarding.
-- [x] Compilación verificada (`testDebugUnitTest` y `assembleDebug` sin warnings ni errores).
+- [x] Suite de **25 tests unitarios** cubriendo cálculos, congruencia de diálogos/caras, franjas horarias, insulina activa opcional, estadísticas, historial, buscador y onboarding.
+- [x] Compilación verificada (`testDebugUnitTest`, `assembleDebug` y `assembleRelease` con R8 sin warnings ni errores).
 
 ---
 
@@ -47,5 +53,6 @@
 - [ ] **Lip-sync real con la amplitud del audio** mientras habla el monito + botón de mute funcional.
 
 ### Opcionales a Futuro
+- [ ] **Integración con sensor CGM Sibionics (GS1):** Autocompletar glucemia y flecha de tendencia leyendo la notificación de la app oficial de Sibionics (`NotificationListenerService`) o vía **Health Connect / xDrip+ / Juggluco**.
 - [ ] **Estimador opcional de fotos de platos con IA en la nube** (requiere API key externa de Gemini/OpenAI si más adelante querés sumarlo al buscador offline).
 - [ ] **Tests instrumentados de UI (Compose UI Tests)** corriendo en emulador Android.

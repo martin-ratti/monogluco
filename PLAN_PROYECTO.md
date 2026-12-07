@@ -90,10 +90,14 @@ app/src/main/java/com/monogluco/app/
 - Exportación del historial en **PDF o CSV** ordenado por fecha/hora/glucemia/comidas para llevar al turno con el diabetólogo.
 - Estadísticas simples de tiempo en rango (usando su rango normal configurado).
 
-### Fase 4 — Comidas Fuera de Casa y Perfiles Horarios (v0.4.0+)
-- Perfiles de sensibilidad / ratio por franja horaria (Mañana / Mediodía / Noche) en caso de que el médico indique parámetros distintos según la hora.
-- Asistente opcional con IA para comidas fuera de casa (escribir *"una porción de ravioles con crema"* o sacar foto al plato para estimar carbohidratos, siempre pidiendo confirmación manual antes de sumar).
-- Mensajes sorpresa / easter eggs cariñosos del monito cuando encadena controles en rango.
+### Fase 4 — Comidas Fuera de Casa, Perfiles Horarios e Integración Sensor Sibionics (v0.4.0+)
+- Perfiles de sensibilidad / ratio por franja horaria (Mañana / Mediodía / Noche) *(ya implementado en v0.2.0)*.
+- Buscador offline de comidas fuera de casa *(ya implementado en v0.2.0)* y estimador opcional por foto con IA en la nube.
+- **Integración opcional con sensor CGM Sibionics (GS1):**
+  - **Opción A (sin cambiar su app oficial):** `NotificationListenerService` en Android leyendo la notificación fija de Sibionics para autocompletar el valor actual y la flecha de tendencia (`↑`, `→`, `↓`) al abrir MonoGluco.
+  - **Opción B (ecosistema abierto):** Lectura vía **Android Health Connect** (`BloodGlucoseRecord`) o broadcast local desde **xDrip+ / Juggluco**.
+  - **Opción C (nube):** Sincronización vía **Nightscout REST API**.
+- Mensajes sorpresa / frases cariñosas aleatorias con tu voz cuando encadena controles en rango.
 
 ---
 

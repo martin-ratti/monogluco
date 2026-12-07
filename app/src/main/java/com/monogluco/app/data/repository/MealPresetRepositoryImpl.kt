@@ -6,7 +6,6 @@ import com.monogluco.app.data.local.toDto
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.repository.MealPresetRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class MealPresetRepositoryImpl(
@@ -17,18 +16,22 @@ class MealPresetRepositoryImpl(
         dataStore.observeMeals().map { list -> list.map { it.toDomain() } }
 
     override suspend fun upsertMeal(meal: MealPreset) {
-        val current = dataStore.observeMeals().first().toMutableList()
-        val index = current.indexOfFirst { it.id == meal.id }
-        if (index >= 0) {
-            current[index] = meal.toDto()
-        } else {
-            current.add(meal.toDto())
+        val dto = meal.toDto()
+        dataStore.updateMeals { current ->
+            val mutable = current.toMutableList()
+            val index = mutable.indexOfFirst { it.id == meal.id }
+            if (index >= 0) {
+                mutable[index] = dto
+            } else {
+                mutable.add(dto)
+            }
+            mutable
         }
-        dataStore.saveMeals(current)
     }
 
     override suspend fun deleteMeal(id: String) {
-        val updated = dataStore.observeMeals().first().filterNot { it.id == id }
-        dataStore.saveMeals(updated)
+        dataStore.updateMeals { current ->
+            current.filterNot { it.id == id }
+        }
     }
 }

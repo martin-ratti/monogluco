@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.history
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.monogluco.app.domain.model.DoseRecord
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@Immutable
 data class HistoryUiState(
     val records: List<DoseRecord> = emptyList(),
     val selectedPeriod: HistoryPeriodFilter = HistoryPeriodFilter.DAYS_7,

@@ -18,6 +18,8 @@ import com.monogluco.app.domain.usecase.CalculateActiveInsulinUseCase
 import com.monogluco.app.domain.usecase.CalculateBolusUseCase
 import com.monogluco.app.domain.usecase.CalculateHistoryStatsUseCase
 import com.monogluco.app.domain.usecase.UnitsFormatter
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,6 +27,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,6 +58,7 @@ class CalculatorViewModel(
     private val calculateBolusUseCase: CalculateBolusUseCase,
     private val calculateActiveInsulinUseCase: CalculateActiveInsulinUseCase,
     private val calculateHistoryStatsUseCase: CalculateHistoryStatsUseCase = CalculateHistoryStatsUseCase(),
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) : ViewModel() {
@@ -63,25 +68,38 @@ class CalculatorViewModel(
     private val _effects = MutableSharedFlow<CalculatorEffect>()
     val effects: SharedFlow<CalculatorEffect> = _effects.asSharedFlow()
 
+    // Precalcula racha e historial solo cuando cambian registros o parámetros (no en cada tecla)
+    private val historyStreakFlow = combine(
+        doseHistoryRepository.observeHistory(),
+        settingsRepository.observeParameters()
+    ) { history, baseParams ->
+        history to calculateHistoryStatsUseCase(records = history, params = baseParams).currentInRangeStreak
+    }
+        .distinctUntilChanged()
+        .flowOn(computationDispatcher)
+
     val uiState: StateFlow<CalculatorUiState> = combine(
         draftInputs,
         settingsRepository.observeParameters(),
         mealPresetRepository.observeMeals(),
-        doseHistoryRepository.observeHistory(),
+        historyStreakFlow,
         doseHistoryRepository.observeLastBasalTimestamp()
-    ) { draft, baseParams, meals, history, lastBasalMillis ->
+    ) { draft, baseParams, meals, historyAndStreak, lastBasalMillis ->
+        val (history, inRangeStreak) = historyAndStreak
         val now = clockMillis()
         val currentHour = Instant.ofEpochMilli(now).atZone(zoneId).hour
         val activeSlot = draft.manualTimeSlotOverride ?: DayTimeSlot.fromHour(currentHour)
         val effectiveParams = baseParams.effectiveForSlot(activeSlot)
 
-        val activeInsulin = calculateActiveInsulinUseCase(
-            recentRecords = history,
-            nowEpochMillis = now,
-            durationHours = effectiveParams.activeInsulinDurationHours
-        )
-
-        val stats = calculateHistoryStatsUseCase(records = history, params = effectiveParams)
+        val activeInsulin = if (effectiveParams.activeInsulinEnabled) {
+            calculateActiveInsulinUseCase(
+                recentRecords = history,
+                nowEpochMillis = now,
+                durationHours = effectiveParams.activeInsulinDurationHours
+            )
+        } else {
+            0.0
+        }
 
         val syncedSelected = draft.selectedMeals.mapNotNull { selected ->
             val fresh = meals.find { it.id == selected.preset.id }
@@ -111,7 +129,7 @@ class CalculatorViewModel(
             extraFoodLabel = extraLabel,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
-            inRangeStreak = stats.currentInRangeStreak,
+            inRangeStreak = inRangeStreak,
             params = effectiveParams
         )
 

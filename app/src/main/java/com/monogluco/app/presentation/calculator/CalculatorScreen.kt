@@ -142,8 +142,8 @@ fun CalculatorScreen(
                 onToggle = viewModel::onToggleBasalToday
             )
 
-            // Banner de insulina activa (IOB)
-            AnimatedVisibility(visible = state.activeInsulinUnits > 0.05) {
+            // Banner de insulina activa (solo si está activada en Ajustes)
+            AnimatedVisibility(visible = state.parameters.activeInsulinEnabled && state.activeInsulinUnits > 0.05) {
                 ActiveInsulinBanner(
                     activeInsulinUnits = state.activeInsulinUnits,
                     windowHours = state.parameters.activeInsulinDurationHours
