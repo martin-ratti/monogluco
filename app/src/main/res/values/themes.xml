@@ -1,3 +1,5 @@
 <resources>
-    <style name="Theme.MonoGluco" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.MonoGluco" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF5F8</item>
+    </style>
 </resources>
