@@ -3,9 +3,11 @@ package com.monogluco.app.data.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.monogluco.app.data.local.MonoGlucoDataStore
+import com.monogluco.app.MonoGlucoApplication
+import com.monogluco.app.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -17,30 +19,33 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        val container = (appContext as? MonoGlucoApplication)?.container ?: AppContainer(appContext)
 
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + container.dispatchers.io).launch {
             try {
                 when (action) {
-                    ACTION_BASAL_REMINDER -> handleBasalReminder(context)
+                    ACTION_BASAL_REMINDER -> handleBasalReminder(appContext, container)
                     ACTION_POST_DOSE_REMINDER -> {
                         MonoGlucoNotificationHelper.showReminder(
-                            context = context,
+                            context = appContext,
                             notificationId = MonoGlucoNotificationHelper.NOTIFICATION_ID_POST_DOSE,
                             title = "🐵 Hora de controlarte",
                             body = "Pasaron 2 horas desde tu última aplicación. Cuando puedas, medite para ver cómo quedaste."
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } finally {
                 pendingResult.finish()
             }
         }
     }
 
-    private suspend fun handleBasalReminder(context: Context) {
-        val dataStore = MonoGlucoDataStore(context.applicationContext)
-        val params = dataStore.observeParameters().first()
-        val lastBasalMillis = dataStore.observeLastBasalTimestamp().first()
+    private suspend fun handleBasalReminder(context: Context, container: AppContainer) {
+        val params = container.settingsRepository.observeParameters().first()
+        val lastBasalMillis = container.doseHistoryRepository.observeLastBasalTimestamp().first()
 
         val today = LocalDate.now(ZoneId.systemDefault())
         val alreadyAppliedToday = lastBasalMillis != null &&
@@ -57,7 +62,7 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
 
         // Reprogramar para mañana si sigue habilitado
         if (params.basalReminderEnabled) {
-            AlarmReminderScheduler(context.applicationContext).syncBasalDailyReminder(
+            container.reminderScheduler.syncBasalDailyReminder(
                 enabled = true,
                 hour = params.basalReminderHour,
                 minute = params.basalReminderMinute

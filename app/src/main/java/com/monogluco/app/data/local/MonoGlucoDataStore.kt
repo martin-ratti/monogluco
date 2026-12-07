@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.monogluco.app.domain.model.DefaultMeals
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,7 +20,10 @@ private val Context.monoGlucoDataStore: DataStore<Preferences> by preferencesDat
     name = "monogluco_preferences"
 )
 
-class MonoGlucoDataStore(context: Context) {
+class MonoGlucoDataStore(
+    context: Context,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
+) {
 
     private val dataStore = context.monoGlucoDataStore
 
@@ -43,7 +47,7 @@ class MonoGlucoDataStore(context: Context) {
                     .getOrDefault(InsulinParametersDto())
             }
         }
-        .flowOn(Dispatchers.Default)
+        .flowOn(defaultDispatcher)
 
     suspend fun saveParameters(dto: InsulinParametersDto) {
         val encoded = json.encodeToString(dto)
@@ -63,7 +67,7 @@ class MonoGlucoDataStore(context: Context) {
                     .getOrDefault(defaultMealDtos)
             }
         }
-        .flowOn(Dispatchers.Default)
+        .flowOn(defaultDispatcher)
 
     suspend fun updateMeals(transform: (List<MealPresetDto>) -> List<MealPresetDto>) {
         dataStore.edit { prefs ->
@@ -89,7 +93,7 @@ class MonoGlucoDataStore(context: Context) {
                     .getOrDefault(emptyList())
             }
         }
-        .flowOn(Dispatchers.Default)
+        .flowOn(defaultDispatcher)
 
     suspend fun updateHistory(transform: (List<DoseRecordDto>) -> List<DoseRecordDto>) {
         dataStore.edit { prefs ->

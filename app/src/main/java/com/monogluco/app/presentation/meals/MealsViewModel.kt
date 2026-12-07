@@ -22,7 +22,8 @@ data class MealsUiState(
 
 class MealsViewModel(
     private val mealPresetRepository: MealPresetRepository,
-    settingsRepository: SettingsRepository
+    settingsRepository: SettingsRepository,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
     val uiState: StateFlow<MealsUiState> = combine(
@@ -51,7 +52,7 @@ class MealsViewModel(
         if (trimmedName.isEmpty()) return
 
         val meal = MealPreset(
-            id = existingId ?: "meal_${System.currentTimeMillis()}",
+            id = existingId ?: "meal_${clockMillis()}",
             name = trimmedName,
             emoji = emoji.trim().ifEmpty { "🍽️" },
             inputMode = inputMode,

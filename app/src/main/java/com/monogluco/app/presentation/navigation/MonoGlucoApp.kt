@@ -119,7 +119,8 @@ private fun MonoGlucoMainScaffold(
                 reminderScheduler = container.reminderScheduler,
                 calculateBolusUseCase = container.calculateBolusUseCase,
                 calculateActiveInsulinUseCase = container.calculateActiveInsulinUseCase,
-                calculateHistoryStatsUseCase = container.calculateHistoryStatsUseCase
+                calculateHistoryStatsUseCase = container.calculateHistoryStatsUseCase,
+                computationDispatcher = container.dispatchers.default
             )
         }
     )

@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.settings
 
+import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.presentation.calculator.FakeReminderScheduler
@@ -66,6 +67,49 @@ class SettingsViewModelTest {
         assertEquals(35, saved.sensitivityFactorMgDlPerUnit)
         assertEquals(15, saved.carbRatioGramsPerUnit)
         assertEquals(PenStep.HALF_UNIT, saved.penStepUnits)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `saveParameters clamps values, syncs basal reminder and cancels post-dose reminder when disabled`() = runTest {
+        val repo = FakeSettingsRepository(InsulinParameters(postMealReminderEnabled = true))
+        val scheduler = FakeReminderScheduler().apply { lastPostDoseDelayMinutes = 120 }
+        val viewModel = SettingsViewModel(repo, scheduler)
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.parameters.collect {}
+        }
+        advanceUntilIdle()
+
+        viewModel.saveParameters(
+            normalRangeMin = 40,
+            normalRangeMax = 300,
+            targetGlucose = 150,
+            sensitivityFactor = 35,
+            carbRatio = 15,
+            maxSafeDose = 2.0,
+            penStep = PenStep.ONE_UNIT,
+            roundingMode = DoseRoundingMode.NEAREST,
+            activeInsulinEnabled = true,
+            activeInsulinHours = 8.0,
+            exerciseReductionPercent = 20,
+            basalReminderEnabled = true,
+            basalReminderHour = 22,
+            basalReminderMinute = 15,
+            postMealReminderEnabled = false
+        )
+        advanceUntilIdle()
+
+        val saved = repo.state.value
+        assertEquals(50, saved.normalRangeMinMgDl)
+        assertEquals(260, saved.normalRangeMaxMgDl)
+        assertEquals(2.0, saved.maxSafeDoseUnits, 0.001)
+        assertEquals(6.0, saved.activeInsulinDurationHours, 0.001)
+        assertTrue(saved.activeInsulinEnabled)
+        assertEquals(true, scheduler.lastBasalEnabled)
+        assertEquals(22, scheduler.lastBasalHour)
+        assertEquals(null, scheduler.lastPostDoseDelayMinutes)
 
         collectJob.cancel()
     }

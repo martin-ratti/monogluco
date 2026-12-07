@@ -82,7 +82,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.CommonFoodItem
 import com.monogluco.app.domain.model.CommonFoodsCatalog
@@ -119,16 +122,19 @@ fun CalculatorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showFoodCatalogDialog by remember { mutableStateOf(false) }
     val hasDraftData = state.glucoseInput.isNotEmpty() ||
         state.selectedMeals.isNotEmpty() ||
         state.totalExtraUnits > 0.0 ||
         state.isExercisePlanned
 
-    LaunchedEffect(Unit) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                is CalculatorEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.effects.collect { effect ->
+                when (effect) {
+                    is CalculatorEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+                }
             }
         }
     }
@@ -611,8 +617,7 @@ private fun MealsStepCard(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { onRemoveCatalogFood(food.item.id) },
-                                    modifier = Modifier.size(32.dp)
+                                    onClick = { onRemoveCatalogFood(food.item.id) }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,

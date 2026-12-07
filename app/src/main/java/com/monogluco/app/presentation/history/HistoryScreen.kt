@@ -51,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -337,6 +339,10 @@ private fun HistoryStatsCard(
                     .fillMaxWidth()
                     .height(12.dp)
                     .clip(RoundedCornerShape(50))
+                    .semantics {
+                        contentDescription =
+                            "Distribución de controles: ${stats.lowPercent}% bajas, ${stats.inRangePercent}% en rango y ${stats.highPercent}% altas"
+                    }
             ) {
                 if (stats.lowPercent > 0) {
                     Box(

@@ -1,5 +1,7 @@
 package com.monogluco.app.domain.model
 
+import java.text.Normalizer
+
 data class CommonFoodItem(
     val id: String,
     val name: String,
@@ -36,12 +38,18 @@ object CommonFoodsCatalog {
         CommonFoodItem("cf_cerveza", "Cerveza", "🍺", "1 pinta (450 ml)", 18)
     )
 
+    private val DIACRITICS_REGEX = Regex("\\p{Mn}+")
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value.trim().lowercase(), Normalizer.Form.NFD)
+            .replace(DIACRITICS_REGEX, "")
+
     fun search(query: String): List<CommonFoodItem> {
-        val clean = query.trim().lowercase()
+        val clean = normalize(query)
         if (clean.isEmpty()) return all
         return all.filter {
-            it.name.lowercase().contains(clean) ||
-                it.servingDescription.lowercase().contains(clean)
+            normalize(it.name).contains(clean) ||
+                normalize(it.servingDescription).contains(clean)
         }
     }
 }

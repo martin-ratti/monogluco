@@ -248,7 +248,7 @@ internal class FakeReminderScheduler : ReminderScheduler {
     }
 }
 
-private class FakeMealPresetRepository(
+internal class FakeMealPresetRepository(
     initial: List<MealPreset> = DefaultMeals.list
 ) : MealPresetRepository {
     private val meals = MutableStateFlow(initial)
@@ -264,7 +264,7 @@ private class FakeMealPresetRepository(
     }
 }
 
-private class FakeDoseHistoryRepository : DoseHistoryRepository {
+internal class FakeDoseHistoryRepository : DoseHistoryRepository {
     val records = MutableStateFlow<List<DoseRecord>>(emptyList())
     private val lastBasal = MutableStateFlow<Long?>(null)
 

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -20,14 +21,21 @@ class SettingsViewModel(
     private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
 
-    val loadedParameters: StateFlow<InsulinParameters?> = settingsRepository.observeParameters()
+    private val sharedParameters = settingsRepository.observeParameters()
+        .shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            replay = 1
+        )
+
+    val loadedParameters: StateFlow<InsulinParameters?> = sharedParameters
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = null
         )
 
-    val parameters: StateFlow<InsulinParameters> = settingsRepository.observeParameters()
+    val parameters: StateFlow<InsulinParameters> = sharedParameters
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -46,8 +54,8 @@ class SettingsViewModel(
         penStep: PenStep
     ) {
         val current = loadedParameters.value ?: parameters.value
-        val safeMin = normalRangeMin.coerceIn(50, 130)
-        val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 100), 260)
+        val safeMin = normalRangeMin.coerceIn(50, 140)
+        val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 80), 260)
         val safeIsf = sensitivityFactor.coerceIn(5, 200)
         val safeCarb = carbRatio.coerceIn(1, 60)
         val sanitized = current.copy(
@@ -95,8 +103,8 @@ class SettingsViewModel(
         postMealReminderEnabled: Boolean = parameters.value.postMealReminderEnabled
     ) {
         val current = parameters.value
-        val safeMin = normalRangeMin.coerceIn(50, 130)
-        val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 100), 260)
+        val safeMin = normalRangeMin.coerceIn(50, 140)
+        val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 80), 260)
         val safeHour = basalReminderHour.coerceIn(0, 23)
         val safeMinute = basalReminderMinute.coerceIn(0, 59)
 
@@ -106,7 +114,7 @@ class SettingsViewModel(
             targetGlucoseMgDl = targetGlucose.coerceIn(80, 240),
             sensitivityFactorMgDlPerUnit = sensitivityFactor.coerceIn(5, 200),
             carbRatioGramsPerUnit = carbRatio.coerceIn(1, 60),
-            maxSafeDoseUnits = maxSafeDose.coerceIn(4.0, 40.0),
+            maxSafeDoseUnits = maxSafeDose.coerceIn(1.0, 40.0),
             penStepUnits = penStep,
             roundingMode = roundingMode,
             activeInsulinEnabled = activeInsulinEnabled,

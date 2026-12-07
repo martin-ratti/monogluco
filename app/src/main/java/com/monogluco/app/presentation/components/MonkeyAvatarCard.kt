@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.monogluco.app.domain.model.MonkeyMood
@@ -161,8 +163,8 @@ fun MonkeyAvatarCard(
                         Surface(
                             onClick = onToggleMute,
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, RoseOutline.copy(alpha = 0.7f))
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -176,13 +178,13 @@ fun MonkeyAvatarCard(
                                         Icons.AutoMirrored.Filled.VolumeUp
                                     },
                                     contentDescription = "Alternar voz del monito",
-                                    tint = RosePrimaryDark,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = if (isVoiceMuted) "Sin voz" else "Voz pronto",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = RosePrimaryDark
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -197,6 +199,7 @@ fun MonkeyAvatarCard(
                 ) {
                     MaleMonkeyFaceCanvas(
                         mood = mood,
+                        moodDescription = moodBadge,
                         messageKey = message,
                         accentColor = accentColor,
                         modifier = Modifier.size(94.dp)
@@ -231,6 +234,7 @@ fun MonkeyAvatarCard(
 @Composable
 private fun MaleMonkeyFaceCanvas(
     mood: MonkeyMood,
+    moodDescription: String,
     messageKey: String,
     accentColor: Color,
     modifier: Modifier = Modifier
@@ -264,8 +268,9 @@ private fun MaleMonkeyFaceCanvas(
 
     Box(
         modifier = modifier
+            .semantics { contentDescription = "Avatar del monito: $moodDescription" }
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.8f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
             .padding(3.dp)
             .clip(CircleShape)
             .background(accentColor.copy(alpha = 0.08f)),

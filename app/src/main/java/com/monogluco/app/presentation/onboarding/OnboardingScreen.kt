@@ -71,8 +71,8 @@ fun OnboardingScreen(
     val validationError: String? = when {
         minNormal == null || maxNormal == null || target == null || isf == null || carbRatio == null ->
             "Completá todos los campos numéricos para arrancar."
-        minNormal < 50 || minNormal > 130 ->
-            "El mínimo normal debería estar entre 50 y 130 mg/dL."
+        minNormal < 50 || minNormal > 140 ->
+            "El mínimo normal debería estar entre 50 y 140 mg/dL."
         maxNormal <= minNormal ->
             "El máximo del rango normal tiene que ser mayor que el mínimo."
         target < 80 || target > 240 ->

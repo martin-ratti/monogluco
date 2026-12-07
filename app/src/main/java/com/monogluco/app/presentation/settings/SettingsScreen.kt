@@ -64,7 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.domain.usecase.UnitsFormatter
@@ -81,6 +84,7 @@ fun SettingsScreen(
     val params by viewModel.parameters.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var isEditUnlocked by remember { mutableStateOf(false) }
     var resetKey by remember { mutableIntStateOf(0) }
@@ -168,9 +172,11 @@ fun SettingsScreen(
         unfocusedBorderColor = RoseOutline
     )
 
-    LaunchedEffect(Unit) {
-        viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(message)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.messages.collect { message ->
+                snackbarHostState.showSnackbar(message)
+            }
         }
     }
 
