@@ -67,7 +67,10 @@ private enum class MonoGlucoDestination(
 fun MonoGlucoApp(container: AppContainer) {
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = simpleFactory {
-            SettingsViewModel(settingsRepository = container.settingsRepository)
+            SettingsViewModel(
+                settingsRepository = container.settingsRepository,
+                reminderScheduler = container.reminderScheduler
+            )
         }
     )
 
@@ -113,8 +116,10 @@ private fun MonoGlucoMainScaffold(
                 mealPresetRepository = container.mealPresetRepository,
                 doseHistoryRepository = container.doseHistoryRepository,
                 voicePlayer = container.voiceAnnouncementPlayer,
+                reminderScheduler = container.reminderScheduler,
                 calculateBolusUseCase = container.calculateBolusUseCase,
-                calculateActiveInsulinUseCase = container.calculateActiveInsulinUseCase
+                calculateActiveInsulinUseCase = container.calculateActiveInsulinUseCase,
+                calculateHistoryStatsUseCase = container.calculateHistoryStatsUseCase
             )
         }
     )
@@ -132,7 +137,8 @@ private fun MonoGlucoMainScaffold(
         factory = simpleFactory {
             HistoryViewModel(
                 doseHistoryRepository = container.doseHistoryRepository,
-                settingsRepository = container.settingsRepository
+                settingsRepository = container.settingsRepository,
+                calculateHistoryStatsUseCase = container.calculateHistoryStatsUseCase
             )
         }
     )

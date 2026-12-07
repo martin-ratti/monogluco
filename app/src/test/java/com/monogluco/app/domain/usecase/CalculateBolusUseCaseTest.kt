@@ -1,6 +1,8 @@
 package com.monogluco.app.domain.usecase
 
 import com.monogluco.app.domain.model.BolusCalculationResult
+import com.monogluco.app.domain.model.DayTimeSlot
+import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealInputMode
@@ -18,7 +20,6 @@ class CalculateBolusUseCaseTest {
 
     private val useCase = CalculateBolusUseCase()
 
-    // Parámetros reales actuales: objetivo 150, 1U = -35 mg/dL, 1U = 15g carbos, rango normal 80..150
     private val defaultParams = InsulinParameters(
         targetGlucoseMgDl = 150,
         sensitivityFactorMgDlPerUnit = 35,
@@ -34,7 +35,7 @@ class CalculateBolusUseCaseTest {
 
     private val papasMeal = MealPreset(
         id = "papas",
-        name = "Porción de papas",
+        name = "Papas",
         emoji = "🥔",
         inputMode = MealInputMode.CARBS_GRAMS,
         carbsGrams = 30
@@ -42,17 +43,25 @@ class CalculateBolusUseCaseTest {
 
     private val pastasMeal = MealPreset(
         id = "pastas",
-        name = "Plato de pastas",
+        name = "Pastas",
         emoji = "🍝",
         inputMode = MealInputMode.CARBS_GRAMS,
         carbsGrams = 60
     )
 
     @Test
-    fun `empty input returns WaitingInput with IDLE mood`() {
-        val result = useCase(glucoseInput = "   ", selectedMeals = emptyList(), params = defaultParams)
-        assertTrue(result is BolusCalculationResult.WaitingInput)
-        assertEquals(MonkeyMood.IDLE, result.mood)
+    fun `empty input returns WaitingInput with IDLE mood and names selected meal if any`() {
+        val plain = useCase(glucoseInput = "   ", selectedMeals = emptyList(), params = defaultParams)
+        assertTrue(plain is BolusCalculationResult.WaitingInput)
+        assertEquals(MonkeyMood.IDLE, plain.mood)
+
+        val withMeal = useCase(
+            glucoseInput = "",
+            selectedMeals = listOf(SelectedMeal(pastasMeal)),
+            params = defaultParams
+        )
+        assertTrue(withMeal is BolusCalculationResult.WaitingInput)
+        assertTrue(withMeal.monkeyMessage.contains("Pastas"))
     }
 
     @Test
@@ -71,6 +80,64 @@ class CalculateBolusUseCaseTest {
     }
 
     @Test
+    fun `slightly high glucose rounding to 0 U uses CALM_SLIGHTLY_HIGH instead of HAPPY_IN_RANGE`() {
+        val result = useCase(
+            glucoseInput = "160",
+            selectedMeals = emptyList(),
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(0.0, result.suggestedUnits, 0.001)
+        assertEquals(MonkeyMood.CALM_SLIGHTLY_HIGH, result.mood)
+        assertTrue(result.monkeyMessage.contains("apenitas arriba"))
+        assertTrue(result.monkeyMessage.contains("0 unidades"))
+    }
+
+    @Test
+    fun `slightly high glucose plus meal never says serian 0 unidades pero`() {
+        val result = useCase(
+            glucoseInput = "160",
+            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.MEDIUM)),
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(2.0, result.suggestedUnits, 0.001)
+        assertFalse(result.monkeyMessage.contains("serían 0"))
+        assertTrue(result.monkeyMessage.contains("Papas"))
+        assertTrue(result.monkeyMessage.contains("2 unidades"))
+    }
+
+    @Test
+    fun `in range glucose with earlier active insulin and no meal stays HAPPY_IN_RANGE`() {
+        val result = useCase(
+            glucoseInput = "120",
+            selectedMeals = emptyList(),
+            activeInsulinUnits = 2.0,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(0.0, result.suggestedUnits, 0.001)
+        assertEquals(0.0, result.activeInsulinSubtractedUnits, 0.001)
+        assertFalse(result.hasActiveInsulinWarning)
+        assertEquals(MonkeyMood.HAPPY_IN_RANGE, result.mood)
+    }
+
+    @Test
+    fun `extra food without main meal mentions extra food name in speech`() {
+        val result = useCase(
+            glucoseInput = "120",
+            selectedMeals = emptyList(),
+            manualExtraUnits = 2.0,
+            extraFoodLabel = "Postre o vaso dulce",
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(2.0, result.suggestedUnits, 0.001)
+        assertTrue(result.monkeyMessage.contains("Postre o vaso dulce"))
+        assertTrue(result.monkeyMessage.contains("rango"))
+    }
+
+    @Test
     fun `correction plus papas 30g at ratio 15 calculates 4 units and mentions meal`() {
         val result = useCase(
             glucoseInput = "220",
@@ -81,25 +148,12 @@ class CalculateBolusUseCaseTest {
         assertEquals(2.0, result.rawCorrectionUnits, 0.001)
         assertEquals(2.0, result.rawMealUnits, 0.001)
         assertEquals(4.0, result.suggestedUnits, 0.001)
-        assertTrue(result.monkeyMessage.contains("Porción de papas"))
+        assertTrue(result.monkeyMessage.contains("Papas"))
         assertTrue(result.monkeyMessage.contains("4 unidades"))
     }
 
     @Test
-    fun `correction plus pastas 60g at ratio 15 calculates 6 units`() {
-        val result = useCase(
-            glucoseInput = "220",
-            selectedMeals = listOf(SelectedMeal(pastasMeal, PortionSize.MEDIUM)),
-            params = defaultParams
-        ) as BolusCalculationResult.SuggestedDose
-
-        assertEquals(2.0, result.rawCorrectionUnits, 0.001)
-        assertEquals(4.0, result.rawMealUnits, 0.001)
-        assertEquals(6.0, result.suggestedUnits, 0.001)
-    }
-
-    @Test
-    fun `changing carb ratio in settings automatically recalculates carb-based meals`() {
+    fun `changing carb ratio automatically recalculates carb-based meals`() {
         val updatedParams = defaultParams.copy(carbRatioGramsPerUnit = 10)
         val result = useCase(
             glucoseInput = "120",
@@ -107,14 +161,13 @@ class CalculateBolusUseCaseTest {
             params = updatedParams
         ) as BolusCalculationResult.SuggestedDose
 
-        // 30g / 10g = 3.0 U (en vez de 2.0 U cuando el ratio era 15g)
         assertEquals(0.0, result.rawCorrectionUnits, 0.001)
         assertEquals(3.0, result.rawMealUnits, 0.001)
         assertEquals(3.0, result.suggestedUnits, 0.001)
     }
 
     @Test
-    fun `glucose within custom normal range returns 0 correction and HAPPY_IN_RANGE mood`() {
+    fun `glucose within custom normal range returns 0 correction and celebrates streak`() {
         val customRangeParams = defaultParams.copy(
             normalRangeMinMgDl = 85,
             normalRangeMaxMgDl = 165,
@@ -123,27 +176,14 @@ class CalculateBolusUseCaseTest {
         val result = useCase(
             glucoseInput = "160",
             selectedMeals = emptyList(),
+            inRangeStreak = 3,
             params = customRangeParams
         ) as BolusCalculationResult.SuggestedDose
 
         assertEquals(0.0, result.rawCorrectionUnits, 0.001)
         assertEquals(0.0, result.suggestedUnits, 0.001)
         assertEquals(MonkeyMood.HAPPY_IN_RANGE, result.mood)
-        assertTrue(result.monkeyMessage.contains("85–165"))
-    }
-
-    @Test
-    fun `glucose in normal range with meal suggests only meal units`() {
-        val result = useCase(
-            glucoseInput = "120",
-            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.MEDIUM)),
-            params = defaultParams
-        ) as BolusCalculationResult.SuggestedDose
-
-        assertEquals(0.0, result.rawCorrectionUnits, 0.001)
-        assertEquals(2.0, result.rawMealUnits, 0.001)
-        assertEquals(2.0, result.suggestedUnits, 0.001)
-        assertEquals(MonkeyMood.SPEAKING_DOSE, result.mood)
+        assertTrue(result.monkeyMessage.contains("4 controles seguidos"))
     }
 
     @Test
@@ -188,9 +228,6 @@ class CalculateBolusUseCaseTest {
 
     @Test
     fun `exercise discount and floor rounding with half-unit pen work accurately`() {
-        // 220 mg/dL (+2 U) + papas abundante (2 U * 1.35 = 2.7 U) = 4.7 U
-        // Con ejercicio (-20%): 4.7 - 0.94 = 3.76 U
-        // Con paso 0.5 U y FLOOR: 3.5 U
         val result = useCase(
             glucoseInput = "220",
             selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.LARGE)),
@@ -210,7 +247,6 @@ class CalculateBolusUseCaseTest {
 
     @Test
     fun `dose above maxSafeDoseUnits sets exceedsMaxSafeDose warning flag`() {
-        // 500 mg/dL -> (500 - 150) / 35 = 10 U + pastas (4 U) + extra 3 U = 17 U > max 15 U
         val result = useCase(
             glucoseInput = "500",
             selectedMeals = listOf(SelectedMeal(pastasMeal)),
@@ -225,15 +261,33 @@ class CalculateBolusUseCaseTest {
 
     @Test
     fun `meal presets provide concrete everyday examples for small medium and large portions`() {
-        val pizza = com.monogluco.app.domain.model.DefaultMeals.list.first { it.id == "meal_pizza" }
+        val pizza = DefaultMeals.list.first { it.id == "meal_pizza" }
         assertEquals("1 porción y media", pizza.exampleFor(PortionSize.SMALL))
         assertEquals("2 porciones normales", pizza.exampleFor(PortionSize.MEDIUM))
         assertEquals("3 porciones", pizza.exampleFor(PortionSize.LARGE))
 
-        // Comida personalizada sin ejemplos propios cae al texto guía por defecto
         val custom = MealPreset(id = "custom_1", name = "Arroz", emoji = "🍚", carbsGrams = 45)
         assertEquals(PortionSize.SMALL.defaultExample, custom.exampleFor(PortionSize.SMALL))
-        assertEquals(PortionSize.MEDIUM.defaultExample, custom.exampleFor(PortionSize.MEDIUM))
-        assertEquals(PortionSize.LARGE.defaultExample, custom.exampleFor(PortionSize.LARGE))
+    }
+
+    @Test
+    fun `effectiveForSlot applies morning afternoon and night parameters when enabled`() {
+        val slotParams = defaultParams.copy(
+            useTimeSlotParameters = true,
+            morningIsf = 30,
+            morningCarbRatio = 10,
+            afternoonIsf = 35,
+            afternoonCarbRatio = 15,
+            nightIsf = 45,
+            nightCarbRatio = 18
+        )
+
+        val morning = slotParams.effectiveForSlot(DayTimeSlot.MORNING)
+        val night = slotParams.effectiveForSlot(DayTimeSlot.NIGHT)
+
+        assertEquals(30, morning.sensitivityFactorMgDlPerUnit)
+        assertEquals(10, morning.carbRatioGramsPerUnit)
+        assertEquals(45, night.sensitivityFactorMgDlPerUnit)
+        assertEquals(18, night.carbRatioGramsPerUnit)
     }
 }

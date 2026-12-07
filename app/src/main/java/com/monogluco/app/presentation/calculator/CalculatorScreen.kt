@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,21 +28,28 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -48,10 +58,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,12 +79,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monogluco.app.domain.model.BolusCalculationResult
+import com.monogluco.app.domain.model.CommonFoodItem
+import com.monogluco.app.domain.model.CommonFoodsCatalog
+import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.MealPreset
+import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.model.SelectedMeal
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
 import com.monogluco.app.presentation.theme.BlushSurfaceVariant
+import com.monogluco.app.presentation.theme.CalmPlum
 import com.monogluco.app.presentation.theme.DangerRed
 import com.monogluco.app.presentation.theme.DangerRedContainer
 import com.monogluco.app.presentation.theme.DoseRose
@@ -84,6 +103,7 @@ import com.monogluco.app.presentation.theme.SafeGreenContainer
 import com.monogluco.app.presentation.theme.SakuraContainer
 import com.monogluco.app.presentation.theme.WarningAmber
 import com.monogluco.app.presentation.theme.WarningAmberContainer
+import kotlin.math.abs
 
 @Composable
 fun CalculatorScreen(
@@ -92,6 +112,7 @@ fun CalculatorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showFoodCatalogDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -129,13 +150,23 @@ fun CalculatorScreen(
                 )
             }
 
-            // Hero del monito interactivo
+            // Hero del monito interactivo (avatar masculino)
             MonkeyAvatarCard(
                 mood = state.calculation.mood,
                 message = state.calculation.monkeyMessage,
                 isVoiceMuted = state.parameters.isVoiceMuted,
                 onToggleMute = viewModel::onToggleVoiceMute
             )
+
+            // Selector de franja horaria (solo visible si lo activó en Ajustes)
+            AnimatedVisibility(visible = state.parameters.useTimeSlotParameters) {
+                TimeSlotSelectorCard(
+                    activeSlot = state.activeTimeSlot,
+                    isf = state.parameters.sensitivityFactorMgDlPerUnit,
+                    carbRatio = state.parameters.carbRatioGramsPerUnit,
+                    onSelectSlot = viewModel::onSelectTimeSlot
+                )
+            }
 
             // PASO 1: Glucemia actual
             GlucoseInputStepCard(
@@ -149,12 +180,13 @@ fun CalculatorScreen(
                 onClear = viewModel::onClearGlucose
             )
 
-            // PASO 2: Comidas frecuentes en grilla + Porciones con ejemplos + Extras claros
+            // PASO 2: Comidas frecuentes en grilla + Porciones con ejemplos + Extras y buscador offline
             MealsStepCard(
                 availableMeals = state.availableMeals,
                 selectedMeals = state.selectedMeals,
                 carbRatio = state.parameters.carbRatioGramsPerUnit,
                 selectedQuickExtra = state.selectedQuickExtra,
+                selectedCatalogFoods = state.selectedCatalogFoods,
                 manualExtraUnits = state.manualExtraUnits,
                 totalExtraUnits = state.totalExtraUnits,
                 isExtraExpanded = state.isExtraSectionExpanded,
@@ -162,6 +194,8 @@ fun CalculatorScreen(
                 onPortionChanged = viewModel::onMealPortionChanged,
                 onToggleExtraSection = viewModel::onToggleExtraSection,
                 onSelectQuickExtra = viewModel::onSelectQuickExtra,
+                onOpenFoodCatalog = { showFoodCatalogDialog = true },
+                onRemoveCatalogFood = viewModel::onRemoveCatalogFood,
                 onAdjustManualExtra = viewModel::onAdjustManualExtraUnits
             )
 
@@ -172,14 +206,75 @@ fun CalculatorScreen(
                 onCheckedChange = viewModel::onToggleExercise
             )
 
-            // Tarjeta Hero de Resultado + Desglose
+            // Tarjeta Hero de Resultado + Desglose (colores 100% congruentes con el monito)
             ResultSummaryCard(
                 result = state.calculation,
                 normalRangeMinMgDl = state.parameters.normalRangeMinMgDl,
+                penStepLabel = state.parameters.penStepUnits.label,
                 onRegisterDose = viewModel::onRegisterDose
             )
 
             Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+
+    if (showFoodCatalogDialog) {
+        CommonFoodSearchDialog(
+            carbRatio = state.parameters.carbRatioGramsPerUnit,
+            onDismiss = { showFoodCatalogDialog = false },
+            onSelectFood = { item, qty ->
+                viewModel.onAddCatalogFood(item, qty)
+                showFoodCatalogDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun TimeSlotSelectorCard(
+    activeSlot: DayTimeSlot,
+    isf: Int,
+    carbRatio: Int,
+    onSelectSlot: (DayTimeSlot) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, RoseOutline)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = RosePrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Esquema por horario: ${activeSlot.label} (1 U = -$isf / ${carbRatio}g)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = RosePrimaryDark
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DayTimeSlot.entries.forEach { slot ->
+                    FilterChip(
+                        selected = activeSlot == slot,
+                        onClick = { onSelectSlot(slot) },
+                        label = { Text(slot.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = SakuraContainer,
+                            selectedLabelColor = RosePrimaryDark
+                        )
+                    )
+                }
+            }
         }
     }
 }
@@ -341,6 +436,7 @@ private fun MealsStepCard(
     selectedMeals: List<SelectedMeal>,
     carbRatio: Int,
     selectedQuickExtra: QuickExtraOption,
+    selectedCatalogFoods: List<SelectedCatalogFood>,
     manualExtraUnits: Double,
     totalExtraUnits: Double,
     isExtraExpanded: Boolean,
@@ -348,6 +444,8 @@ private fun MealsStepCard(
     onPortionChanged: (String, PortionSize) -> Unit,
     onToggleExtraSection: () -> Unit,
     onSelectQuickExtra: (QuickExtraOption) -> Unit,
+    onOpenFoodCatalog: () -> Unit,
+    onRemoveCatalogFood: (String) -> Unit,
     onAdjustManualExtra: (Double) -> Unit
 ) {
     Card(
@@ -420,9 +518,61 @@ private fun MealsStepCard(
                 }
             }
 
+            // Alimentos buscados fuera de casa ya seleccionados
+            AnimatedVisibility(visible = selectedCatalogFoods.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    selectedCatalogFoods.forEach { food ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = SakuraContainer,
+                            border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(food.item.emoji, fontSize = 20.sp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = food.displayLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = RosePrimaryDark
+                                    )
+                                    Text(
+                                        text = "${food.totalCarbsGrams} g carbos · +${UnitsFormatter.format(food.unitsFor(carbRatio))} U",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = RosePrimary
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveCatalogFood(food.item.id) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Quitar alimento",
+                                        tint = RosePrimaryDark,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Desplegable claro para sumar pan, postre o bebida fuera de la lista
+            // Desplegable claro para sumar pan, postre o buscar comida fuera de casa
             val hasAnyExtra = totalExtraUnits > 0.01
             Surface(
                 onClick = onToggleExtraSection,
@@ -452,10 +602,10 @@ private fun MealsStepCard(
                             color = if (hasAnyExtra) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (hasAnyExtra && selectedQuickExtra != QuickExtraOption.NONE) {
-                                "${selectedQuickExtra.emoji} ${selectedQuickExtra.title} · Tocá para cambiar"
+                            text = if (hasAnyExtra) {
+                                "Tocá para editar o buscar otro alimento"
                             } else {
-                                "Opcional · Ej: una rodaja de pan, flan, torta o gaseosa"
+                                "Opcional · Buscá empanadas, helado, arroz o elegí un extra"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -476,6 +626,22 @@ private fun MealsStepCard(
                         .padding(top = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Botón buscador offline de comidas fuera de casa
+                    OutlinedButton(
+                        onClick = onOpenFoodCatalog,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.2.dp, RosePrimary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Buscar alimento (empanadas, arroz, helado...)")
+                    }
+
                     QuickExtraOption.entries.forEach { option ->
                         val isSelected = selectedQuickExtra == option
                         val optionUnits = option.unitsFor(carbRatio)
@@ -526,7 +692,7 @@ private fun MealsStepCard(
                         }
                     }
 
-                    // Ajuste fino opcional para quien quiera retocar 0.5 U exactas
+                    // Ajuste fino opcional
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -544,7 +710,7 @@ private fun MealsStepCard(
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 Text(
-                                    text = "Solo si sabés cuántas unidades exactas sumar",
+                                    text = "Solo si ya sabés cuántas unidades exactas sumar",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -573,6 +739,145 @@ private fun MealsStepCard(
             }
         }
     }
+}
+
+@Composable
+private fun CommonFoodSearchDialog(
+    carbRatio: Int,
+    onDismiss: () -> Unit,
+    onSelectFood: (CommonFoodItem, Int) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var chosenItem by remember { mutableStateOf<CommonFoodItem?>(null) }
+    var quantity by remember { mutableIntStateOf(1) }
+
+    val results = remember(query) { CommonFoodsCatalog.search(query) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Buscar alimento fuera de casa") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Ej: empanada, arroz, helado, alfajor...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(results, key = { it.id }) { item ->
+                        val isPicked = chosenItem?.id == item.id
+                        val unitsPerServing = item.carbsGramsPerServing.toDouble() / carbRatio.coerceAtLeast(1)
+                        Surface(
+                            onClick = {
+                                chosenItem = item
+                                quantity = 1
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isPicked) SakuraContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                width = if (isPicked) 1.5.dp else 1.dp,
+                                color = if (isPicked) RosePrimary else Color.Transparent
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(item.emoji, fontSize = 20.sp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${item.servingDescription} · ${item.carbsGramsPerServing}g (≈ +${UnitsFormatter.format(unitsPerServing)} U)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                chosenItem?.let { item ->
+                    val totalGrams = item.carbsGramsPerServing * quantity
+                    val totalUnits = totalGrams.toDouble() / carbRatio.coerceAtLeast(1)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SakuraContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${item.emoji} ${quantity}x ${item.name}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = RosePrimaryDark
+                                )
+                                Text(
+                                    text = "$totalGrams g carbos → +${UnitsFormatter.format(totalUnits)} U",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = RosePrimary
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { if (quantity > 1) quantity-- },
+                                    enabled = quantity > 1
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Menos")
+                                }
+                                Text(
+                                    text = "$quantity",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = RosePrimaryDark
+                                )
+                                IconButton(onClick = { if (quantity < 10) quantity++ }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Más")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    chosenItem?.let { onSelectFood(it, quantity) }
+                },
+                enabled = chosenItem != null
+            ) {
+                Text("Sumar al cálculo")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
 }
 
 @Composable
@@ -879,7 +1184,7 @@ private fun ActiveInsulinBanner(
                     color = WarningAmber
                 )
                 Text(
-                    text = "Todavía tenés dosis haciendo efecto (ventana de ${UnitsFormatter.format(windowHours)} hs). Se descuenta sola.",
+                    text = "Todavía tenés dosis haciendo efecto (ventana de ${UnitsFormatter.format(windowHours)} hs). Si necesitás insulina ahora, se descuenta sola.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF5A3700)
                 )
@@ -892,10 +1197,11 @@ private fun ActiveInsulinBanner(
 private fun ResultSummaryCard(
     result: BolusCalculationResult,
     normalRangeMinMgDl: Int,
+    penStepLabel: String,
     onRegisterDose: () -> Unit
 ) {
     when (result) {
-        BolusCalculationResult.WaitingInput -> {
+        is BolusCalculationResult.WaitingInput -> {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -997,17 +1303,13 @@ private fun ResultSummaryCard(
         }
 
         is BolusCalculationResult.SuggestedDose -> {
-            val gradient = when {
-                result.exceedsMaxSafeDose -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF1F1))
-                result.suggestedUnits <= 0.0 -> listOf(Color(0xFFD6F9E8), Color(0xFFF0FDF6))
-                result.hasActiveInsulinWarning -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8))
-                else -> listOf(Color(0xFFFFD6E7), Color(0xFFFFF1F7))
-            }
-            val accentColor = when {
-                result.exceedsMaxSafeDose -> DangerRed
-                result.suggestedUnits <= 0.0 -> SafeGreen
-                result.hasActiveInsulinWarning -> WarningAmber
-                else -> DoseRose
+            // Alineado 100% con result.mood para que coincida siempre con el monito
+            val (gradient, accentColor) = when {
+                result.exceedsMaxSafeDose -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF1F1)) to DangerRed
+                result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8)) to WarningAmber
+                result.mood == MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF0FDF6)) to SafeGreen
+                result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC)) to CalmPlum
+                else -> listOf(Color(0xFFFFD6E7), Color(0xFFFFF1F7)) to DoseRose
             }
 
             Surface(
@@ -1047,7 +1349,6 @@ private fun ResultSummaryCard(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Desglose limpio en tarjeta blanca interna
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White.copy(alpha = 0.9f)
@@ -1086,9 +1387,15 @@ private fun ResultSummaryCard(
                                 color = RoseOutline.copy(alpha = 0.6f)
                             )
                             BreakdownRow(
-                                label = "Exacto antes de redondear",
+                                label = "Cuenta exacta",
                                 value = "${UnitsFormatter.format(result.unroundedTotalUnits)} U"
                             )
+                            if (abs(result.unroundedTotalUnits - result.suggestedUnits) >= 0.01) {
+                                BreakdownRow(
+                                    label = "Redondeo ($penStepLabel)",
+                                    value = "${UnitsFormatter.format(result.unroundedTotalUnits)} → ${UnitsFormatter.format(result.suggestedUnits)} U"
+                                )
+                            }
                         }
                     }
 

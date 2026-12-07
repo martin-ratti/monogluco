@@ -1,12 +1,14 @@
 package com.monogluco.app.presentation.calculator
 
 import com.monogluco.app.domain.model.BolusCalculationResult
+import com.monogluco.app.domain.model.CommonFoodsCatalog
 import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.repository.DoseHistoryRepository
 import com.monogluco.app.domain.repository.MealPresetRepository
+import com.monogluco.app.domain.repository.ReminderScheduler
 import com.monogluco.app.domain.repository.SettingsRepository
 import com.monogluco.app.domain.repository.VoiceAnnouncementPlayer
 import com.monogluco.app.domain.usecase.CalculateActiveInsulinUseCase
@@ -46,17 +48,19 @@ class CalculatorViewModelTest {
     }
 
     @Test
-    fun `entering glucose and toggling meal reactively computes bolus and registers dose`() = runTest {
-        val settingsRepo = FakeSettingsRepository()
+    fun `entering glucose and toggling meal reactively computes bolus and schedules post-dose reminder`() = runTest {
+        val settingsRepo = FakeSettingsRepository(InsulinParameters(postMealReminderEnabled = true))
         val mealsRepo = FakeMealPresetRepository()
         val historyRepo = FakeDoseHistoryRepository()
-        var fakeClock = 1_765_100_000_000L
+        val reminderScheduler = FakeReminderScheduler()
+        val fakeClock = 1_765_100_000_000L
 
         val viewModel = CalculatorViewModel(
             settingsRepository = settingsRepo,
             mealPresetRepository = mealsRepo,
             doseHistoryRepository = historyRepo,
             voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = reminderScheduler,
             calculateBolusUseCase = CalculateBolusUseCase(),
             calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
             clockMillis = { fakeClock },
@@ -67,7 +71,6 @@ class CalculatorViewModelTest {
             viewModel.uiState.collect {}
         }
 
-        // Ingresa 220 mg/dL (con ISF 35 -> 2 U) + Porción de papas (30g / 15g -> 2 U) = 4 U
         viewModel.onGlucoseChanged("220")
         val papas = DefaultMeals.list.first { it.id == "meal_papas" }
         viewModel.onToggleMeal(papas)
@@ -76,7 +79,6 @@ class CalculatorViewModelTest {
         val suggested = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
         assertEquals(4.0, suggested.suggestedUnits, 0.001)
 
-        // Registrar aplicación guarda en historial, limpia inputs y actualiza insulina activa
         viewModel.onRegisterDose()
         advanceUntilIdle()
 
@@ -84,6 +86,7 @@ class CalculatorViewModelTest {
         assertEquals(4.0, historyRepo.records.value.first().appliedUnits, 0.001)
         assertEquals("", viewModel.uiState.value.glucoseInput)
         assertEquals(4.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
+        assertEquals(120, reminderScheduler.lastPostDoseDelayMinutes)
 
         collectJob.cancel()
     }
@@ -100,6 +103,7 @@ class CalculatorViewModelTest {
             mealPresetRepository = mealsRepo,
             doseHistoryRepository = historyRepo,
             voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
             calculateBolusUseCase = CalculateBolusUseCase(),
             calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
             clockMillis = { fakeClock },
@@ -125,7 +129,7 @@ class CalculatorViewModelTest {
     }
 
     @Test
-    fun `selecting quick extra option adds carbs-based units to suggested bolus`() = runTest {
+    fun `selecting quick extra and catalog food updates bolus and speech label`() = runTest {
         val settingsRepo = FakeSettingsRepository()
         val mealsRepo = FakeMealPresetRepository()
         val historyRepo = FakeDoseHistoryRepository()
@@ -135,6 +139,7 @@ class CalculatorViewModelTest {
             mealPresetRepository = mealsRepo,
             doseHistoryRepository = historyRepo,
             voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
             calculateBolusUseCase = CalculateBolusUseCase(),
             calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
             clockMillis = { 1_765_100_000_000L },
@@ -145,14 +150,15 @@ class CalculatorViewModelTest {
             viewModel.uiState.collect {}
         }
 
-        // En rango (120 mg/dL) + Postre o vaso dulce (30g / ratio 15g = 2 U)
+        // En rango (120 mg/dL) + 3 empanadas (60g / 15g = 4 U)
         viewModel.onGlucoseChanged("120")
-        viewModel.onSelectQuickExtra(QuickExtraOption.SWEET_OR_DRINK)
+        val empanada = CommonFoodsCatalog.all.first { it.id == "cf_empanada" }
+        viewModel.onAddCatalogFood(empanada, 3)
         advanceUntilIdle()
 
         val suggested = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
-        assertEquals(2.0, suggested.suggestedUnits, 0.001)
-        assertEquals(2.0, viewModel.uiState.value.totalExtraUnits, 0.001)
+        assertEquals(4.0, suggested.suggestedUnits, 0.001)
+        assertTrue(suggested.monkeyMessage.contains("3x Empanada"))
 
         collectJob.cancel()
     }
@@ -165,6 +171,25 @@ internal class FakeSettingsRepository(
     override fun observeParameters(): Flow<InsulinParameters> = state
     override suspend fun updateParameters(params: InsulinParameters) {
         state.value = params
+    }
+}
+
+internal class FakeReminderScheduler : ReminderScheduler {
+    var lastBasalEnabled: Boolean? = null
+    var lastBasalHour: Int? = null
+    var lastPostDoseDelayMinutes: Int? = null
+
+    override fun syncBasalDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
+        lastBasalEnabled = enabled
+        lastBasalHour = hour
+    }
+
+    override fun schedulePostDoseReminder(delayMinutes: Int) {
+        lastPostDoseDelayMinutes = delayMinutes
+    }
+
+    override fun cancelPostDoseReminder() {
+        lastPostDoseDelayMinutes = null
     }
 }
 

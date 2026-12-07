@@ -3,16 +3,20 @@ package com.monogluco.app.presentation.calculator
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.monogluco.app.domain.model.BolusCalculationResult
+import com.monogluco.app.domain.model.CommonFoodItem
+import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.model.SelectedMeal
 import com.monogluco.app.domain.repository.DoseHistoryRepository
 import com.monogluco.app.domain.repository.MealPresetRepository
+import com.monogluco.app.domain.repository.ReminderScheduler
 import com.monogluco.app.domain.repository.SettingsRepository
 import com.monogluco.app.domain.repository.VoiceAnnouncementPlayer
 import com.monogluco.app.domain.usecase.CalculateActiveInsulinUseCase
 import com.monogluco.app.domain.usecase.CalculateBolusUseCase
+import com.monogluco.app.domain.usecase.CalculateHistoryStatsUseCase
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,9 +38,11 @@ private data class DraftInputs(
     val glucoseInput: String = "",
     val selectedMeals: List<SelectedMeal> = emptyList(),
     val selectedQuickExtra: QuickExtraOption = QuickExtraOption.NONE,
+    val selectedCatalogFoods: List<SelectedCatalogFood> = emptyList(),
     val manualExtraUnits: Double = 0.0,
     val isExtraSectionExpanded: Boolean = false,
-    val isExercisePlanned: Boolean = false
+    val isExercisePlanned: Boolean = false,
+    val manualTimeSlotOverride: DayTimeSlot? = null
 )
 
 class CalculatorViewModel(
@@ -44,8 +50,10 @@ class CalculatorViewModel(
     mealPresetRepository: MealPresetRepository,
     private val doseHistoryRepository: DoseHistoryRepository,
     private val voicePlayer: VoiceAnnouncementPlayer,
+    private val reminderScheduler: ReminderScheduler,
     private val calculateBolusUseCase: CalculateBolusUseCase,
     private val calculateActiveInsulinUseCase: CalculateActiveInsulinUseCase,
+    private val calculateHistoryStatsUseCase: CalculateHistoryStatsUseCase = CalculateHistoryStatsUseCase(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) : ViewModel() {
@@ -61,29 +69,50 @@ class CalculatorViewModel(
         mealPresetRepository.observeMeals(),
         doseHistoryRepository.observeHistory(),
         doseHistoryRepository.observeLastBasalTimestamp()
-    ) { draft, params, meals, history, lastBasalMillis ->
+    ) { draft, baseParams, meals, history, lastBasalMillis ->
         val now = clockMillis()
+        val currentHour = Instant.ofEpochMilli(now).atZone(zoneId).hour
+        val activeSlot = draft.manualTimeSlotOverride ?: DayTimeSlot.fromHour(currentHour)
+        val effectiveParams = baseParams.effectiveForSlot(activeSlot)
+
         val activeInsulin = calculateActiveInsulinUseCase(
             recentRecords = history,
             nowEpochMillis = now,
-            durationHours = params.activeInsulinDurationHours
+            durationHours = effectiveParams.activeInsulinDurationHours
         )
+
+        val stats = calculateHistoryStatsUseCase(records = history, params = effectiveParams)
 
         val syncedSelected = draft.selectedMeals.mapNotNull { selected ->
             val fresh = meals.find { it.id == selected.preset.id }
             fresh?.let { selected.copy(preset = it) }
         }
 
-        val combinedExtraUnits = draft.selectedQuickExtra.unitsFor(params.carbRatioGramsPerUnit) +
+        val ratio = effectiveParams.carbRatioGramsPerUnit
+        val catalogUnits = draft.selectedCatalogFoods.sumOf { it.unitsFor(ratio) }
+        val combinedExtraUnits = draft.selectedQuickExtra.unitsFor(ratio) +
+            catalogUnits +
             draft.manualExtraUnits
+
+        val extraLabel = buildList {
+            if (draft.selectedQuickExtra != QuickExtraOption.NONE) {
+                add(draft.selectedQuickExtra.title)
+            }
+            draft.selectedCatalogFoods.forEach { add(it.displayLabel) }
+            if (draft.manualExtraUnits > 0.0 && isEmpty()) {
+                add("el ajuste extra")
+            }
+        }.joinToString(" y ").ifBlank { null }
 
         val calculation = calculateBolusUseCase(
             glucoseInput = draft.glucoseInput,
             selectedMeals = syncedSelected,
             manualExtraUnits = combinedExtraUnits,
+            extraFoodLabel = extraLabel,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
-            params = params
+            inRangeStreak = stats.currentInRangeStreak,
+            params = effectiveParams
         )
 
         val (basalToday, basalLabel) = evaluateBasalToday(lastBasalMillis, now, zoneId)
@@ -93,11 +122,13 @@ class CalculatorViewModel(
             availableMeals = meals,
             selectedMeals = syncedSelected,
             selectedQuickExtra = draft.selectedQuickExtra,
+            selectedCatalogFoods = draft.selectedCatalogFoods,
             manualExtraUnits = draft.manualExtraUnits,
             isExtraSectionExpanded = draft.isExtraSectionExpanded,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
-            parameters = params,
+            activeTimeSlot = activeSlot,
+            parameters = effectiveParams,
             calculation = calculation,
             isBasalAppliedToday = basalToday,
             lastBasalTimeLabel = basalLabel
@@ -115,6 +146,10 @@ class CalculatorViewModel(
 
     fun onClearGlucose() {
         draftInputs.update { it.copy(glucoseInput = "") }
+    }
+
+    fun onSelectTimeSlot(slot: DayTimeSlot) {
+        draftInputs.update { it.copy(manualTimeSlotOverride = slot) }
     }
 
     fun onToggleMeal(meal: MealPreset) {
@@ -146,6 +181,20 @@ class CalculatorViewModel(
         draftInputs.update { current ->
             val next = if (current.selectedQuickExtra == option) QuickExtraOption.NONE else option
             current.copy(selectedQuickExtra = next)
+        }
+    }
+
+    fun onAddCatalogFood(item: CommonFoodItem, quantity: Int) {
+        val safeQty = quantity.coerceIn(1, 10)
+        draftInputs.update { current ->
+            val filtered = current.selectedCatalogFoods.filterNot { it.item.id == item.id }
+            current.copy(selectedCatalogFoods = filtered + SelectedCatalogFood(item, safeQty))
+        }
+    }
+
+    fun onRemoveCatalogFood(itemId: String) {
+        draftInputs.update { current ->
+            current.copy(selectedCatalogFoods = current.selectedCatalogFoods.filterNot { it.item.id == itemId })
         }
     }
 
@@ -195,11 +244,13 @@ class CalculatorViewModel(
 
         val mealText = buildList {
             state.selectedMeals.forEach { selected ->
-                val portion = " (${selected.portionSize.label})"
-                add("${selected.preset.emoji} ${selected.preset.name}$portion")
+                add("${selected.preset.emoji} ${selected.preset.name} (${selected.portionSize.label})")
             }
             if (state.selectedQuickExtra != QuickExtraOption.NONE) {
                 add("${state.selectedQuickExtra.emoji} Extra: ${state.selectedQuickExtra.title}")
+            }
+            state.selectedCatalogFoods.forEach { food ->
+                add("${food.item.emoji} ${food.displayLabel} (${food.totalCarbsGrams}g)")
             }
             if (state.manualExtraUnits > 0.0) {
                 add("Ajuste +${UnitsFormatter.format(state.manualExtraUnits)} U")
@@ -220,13 +271,21 @@ class CalculatorViewModel(
 
         viewModelScope.launch {
             doseHistoryRepository.addRecord(record)
+            if (state.parameters.postMealReminderEnabled && result.suggestedUnits > 0.0) {
+                reminderScheduler.schedulePostDoseReminder(delayMinutes = 120)
+            }
             if (!state.parameters.isVoiceMuted) {
                 voicePlayer.speak(result)
             }
             draftInputs.value = DraftInputs()
+            val reminderNote = if (state.parameters.postMealReminderEnabled && result.suggestedUnits > 0.0) {
+                " · Te aviso en 2 hs para controlarte"
+            } else {
+                ""
+            }
             _effects.emit(
                 CalculatorEffect.ShowMessage(
-                    "Registro guardado (${UnitsFormatter.format(result.suggestedUnits)} ${UnitsFormatter.unitWord(result.suggestedUnits)})"
+                    "Registro guardado (${UnitsFormatter.format(result.suggestedUnits)} ${UnitsFormatter.unitWord(result.suggestedUnits)})$reminderNote"
                 )
             )
         }

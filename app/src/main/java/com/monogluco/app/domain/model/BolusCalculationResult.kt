@@ -4,11 +4,11 @@ sealed interface BolusCalculationResult {
     val mood: MonkeyMood
     val monkeyMessage: String
 
-    data object WaitingInput : BolusCalculationResult {
-        override val mood: MonkeyMood = MonkeyMood.IDLE
+    data class WaitingInput(
         override val monkeyMessage: String =
-            "¡Hola! Poné en cuánto está tu glucemia y elegí si vas a comer algo así hacemos la cuenta juntos."
-    }
+            "¡Hola! Poné en cuánto está tu glucemia y si vas a comer algo así te digo cuántas unidades te tocan.",
+        override val mood: MonkeyMood = MonkeyMood.IDLE
+    ) : BolusCalculationResult
 
     data class InvalidInput(
         val rawGlucose: Int,

@@ -69,6 +69,7 @@ fun MealsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var editingMeal by remember { mutableStateOf<MealPreset?>(null) }
+    var pendingDeleteMeal by remember { mutableStateOf<MealPreset?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -153,7 +154,7 @@ fun MealsScreen(
                                     tint = RosePrimaryDark
                                 )
                             }
-                            IconButton(onClick = { viewModel.deleteMeal(meal.id) }) {
+                            IconButton(onClick = { pendingDeleteMeal = meal }) {
                                 Icon(
                                     Icons.Default.DeleteOutline,
                                     contentDescription = "Eliminar comida",
@@ -203,6 +204,31 @@ fun MealsScreen(
                 )
                 showCreateDialog = false
                 editingMeal = null
+            }
+        )
+    }
+
+    pendingDeleteMeal?.let { mealToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteMeal = null },
+            title = { Text("¿Eliminar comida?") },
+            text = {
+                Text("Se quitará \"${mealToDelete.emoji} ${mealToDelete.name}\" de tu lista de comidas frecuentes.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteMeal(mealToDelete.id)
+                        pendingDeleteMeal = null
+                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteMeal = null }) {
+                    Text("Cancelar")
+                }
             }
         )
     }

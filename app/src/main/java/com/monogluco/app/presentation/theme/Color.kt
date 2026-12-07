@@ -26,6 +26,8 @@ val MonkeyBlush = Color(0xFFFF8FA3)
 // Estados semánticos armónicos con rosa
 val SafeGreen = Color(0xFF0F8A5F)
 val SafeGreenContainer = Color(0xFFDCFCE7)
+val CalmPlum = Color(0xFF8E24AA)
+val CalmPlumContainer = Color(0xFFF3E5F5)
 val DoseRose = Color(0xFFC2185B)
 val DoseRoseContainer = Color(0xFFFCE7F3)
 val WarningAmber = Color(0xFFB45309)

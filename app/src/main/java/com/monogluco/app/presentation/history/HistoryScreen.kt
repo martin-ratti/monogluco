@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,33 +22,53 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.HistoryPeriodFilter
+import com.monogluco.app.domain.model.HistoryStats
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.theme.DangerRed
 import com.monogluco.app.presentation.theme.DangerRedContainer
 import com.monogluco.app.presentation.theme.DoseRose
 import com.monogluco.app.presentation.theme.DoseRoseContainer
 import com.monogluco.app.presentation.theme.RosePrimary
+import com.monogluco.app.presentation.theme.RosePrimaryDark
 import com.monogluco.app.presentation.theme.SafeGreen
 import com.monogluco.app.presentation.theme.SafeGreenContainer
 import com.monogluco.app.presentation.theme.SakuraContainer
 import com.monogluco.app.presentation.theme.WarningAmber
 import com.monogluco.app.presentation.theme.WarningAmberContainer
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -58,97 +79,340 @@ fun HistoryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var pendingDeleteRecord by remember { mutableStateOf<DoseRecord?>(null) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text(
-                text = "Historial de controles",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Tus controles y aplicaciones quedan guardados solos acá para mostrarle al diabetólogo.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            state.lastBasalTimestamp?.let { basalTs ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = SafeGreenContainer,
-                    border = BorderStroke(1.dp, SafeGreen.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "✨ Última insulina lenta (basal): ${formatDateTime(basalTs)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SafeGreen,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
-            }
-        }
-
-        if (state.records.isEmpty()) {
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp, horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(SakuraContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = RosePrimary,
-                                modifier = Modifier.size(28.dp)
+                Text(
+                    text = "Historial y resumen",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Tus controles, estadísticas en rango y reporte listo para el diabetólogo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Selector de período (7 días / 30 días / Todo)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HistoryPeriodFilter.entries.forEach { period ->
+                        FilterChip(
+                            selected = state.selectedPeriod == period,
+                            onClick = { viewModel.onPeriodSelected(period) },
+                            label = { Text(period.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SakuraContainer,
+                                selectedLabelColor = RosePrimaryDark
                             )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Todavía no hay registros guardados",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Cuando calcules tu dosis y toques \"Registrar aplicación\", va a aparecer acá.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
-        } else {
-            items(state.records, key = { it.id }) { record ->
-                HistoryRecordCard(
-                    record = record,
-                    normalMin = state.parameters.normalRangeMinMgDl,
-                    normalMax = state.parameters.normalRangeMaxMgDl,
-                    onDelete = { viewModel.deleteRecord(record.id) }
+
+            // Tarjeta de estadísticas + botones de exportación
+            if (state.stats.totalControls > 0) {
+                item {
+                    HistoryStatsCard(
+                        stats = state.stats,
+                        normalMin = state.parameters.normalRangeMinMgDl,
+                        normalMax = state.parameters.normalRangeMaxMgDl,
+                        onExportPdf = {
+                            HistoryReportExporter.sharePdfReport(
+                                context = context,
+                                records = state.records,
+                                stats = state.stats,
+                                params = state.parameters,
+                                period = state.selectedPeriod
+                            ).onFailure {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("No se pudo generar el PDF")
+                                }
+                            }
+                        },
+                        onExportCsv = {
+                            HistoryReportExporter.shareCsvReport(
+                                context = context,
+                                records = state.records,
+                                params = state.parameters
+                            ).onFailure {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("No se pudo generar el archivo CSV")
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+
+            state.lastBasalTimestamp?.let { basalTs ->
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SafeGreenContainer,
+                        border = BorderStroke(1.dp, SafeGreen.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Última insulina lenta (basal): ${formatDateTime(basalTs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SafeGreen,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            if (state.records.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 36.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(SakuraContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null,
+                                    tint = RosePrimary,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "Sin controles en este período",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Cuando calcules tu dosis y toques \"Registrar aplicación\", va a aparecer acá.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(state.records, key = { it.id }) { record ->
+                    HistoryRecordCard(
+                        record = record,
+                        normalMin = state.parameters.normalRangeMinMgDl,
+                        normalMax = state.parameters.normalRangeMaxMgDl,
+                        onRequestDelete = { pendingDeleteRecord = record }
+                    )
+                }
+            }
+        }
+    }
+
+    pendingDeleteRecord?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecord = null },
+            title = { Text("¿Eliminar este control?") },
+            text = {
+                Text(
+                    "Se borrará el registro de ${target.glucoseMgDl} mg/dL (${UnitsFormatter.format(target.appliedUnits)} U) del ${formatDateTime(target.timestampEpochMillis)}."
                 )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteRecord(target.id)
+                        pendingDeleteRecord = null
+                    }
+                ) {
+                    Text("Eliminar", color = DangerRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRecord = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HistoryStatsCard(
+    stats: HistoryStats,
+    normalMin: Int,
+    normalMax: Int,
+    onExportPdf: () -> Unit,
+    onExportCsv: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "${stats.inRangePercent}% en tu rango",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = SafeGreen
+                    )
+                    Text(
+                        text = "Rango configurado: $normalMin–$normalMax mg/dL",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SakuraContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "${stats.averageGlucoseMgDl}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = RosePrimaryDark
+                        )
+                        Text(
+                            text = "prom. mg/dL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = RosePrimaryDark
+                        )
+                    }
+                }
+            }
+
+            // Barra proporcional Baja / En rango / Alta
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(50))
+            ) {
+                if (stats.lowPercent > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(stats.lowPercent.toFloat())
+                            .fillMaxHeight()
+                            .background(DangerRed)
+                    )
+                }
+                if (stats.inRangePercent > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(stats.inRangePercent.toFloat())
+                            .fillMaxHeight()
+                            .background(SafeGreen)
+                    )
+                }
+                if (stats.highPercent > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(stats.highPercent.toFloat())
+                            .fillMaxHeight()
+                            .background(DoseRose)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Bajas: ${stats.lowPercent}% (${stats.lowCount})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DangerRed
+                )
+                Text(
+                    text = "En rango: ${stats.inRangePercent}% (${stats.inRangeCount})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SafeGreen
+                )
+                Text(
+                    text = "Altas: ${stats.highPercent}% (${stats.highCount})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DoseRose
+                )
+            }
+
+            if (stats.currentInRangeStreak >= 2) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SafeGreenContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Racha actual: ${stats.currentInRangeStreak} controles seguidos dentro de tu rango",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SafeGreen,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onExportPdf,
+                    modifier = Modifier.weight(1.3f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Reporte PDF")
+                }
+                OutlinedButton(
+                    onClick = onExportCsv,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("CSV")
+                }
             }
         }
     }
@@ -159,7 +423,7 @@ private fun HistoryRecordCard(
     record: DoseRecord,
     normalMin: Int,
     normalMax: Int,
-    onDelete: () -> Unit
+    onRequestDelete: () -> Unit
 ) {
     val (badgeBg, badgeFg) = when {
         record.glucoseMgDl < normalMin -> DangerRedContainer to DangerRed
@@ -222,7 +486,7 @@ private fun HistoryRecordCard(
                 )
             }
 
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onRequestDelete) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Eliminar registro",

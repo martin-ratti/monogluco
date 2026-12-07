@@ -21,7 +21,18 @@ data class InsulinParametersDto(
     val activeInsulinDurationHours: Double = 4.0,
     val exerciseReductionPercent: Int = 20,
     val isVoiceMuted: Boolean = true,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val useTimeSlotParameters: Boolean = false,
+    val morningIsf: Int = 35,
+    val morningCarbRatio: Int = 15,
+    val afternoonIsf: Int = 35,
+    val afternoonCarbRatio: Int = 15,
+    val nightIsf: Int = 35,
+    val nightCarbRatio: Int = 15,
+    val basalReminderEnabled: Boolean = false,
+    val basalReminderHour: Int = 22,
+    val basalReminderMinute: Int = 0,
+    val postMealReminderEnabled: Boolean = false
 )
 
 @Serializable
@@ -61,7 +72,18 @@ fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
     activeInsulinDurationHours = activeInsulinDurationHours,
     exerciseReductionPercent = exerciseReductionPercent,
     isVoiceMuted = isVoiceMuted,
-    hasCompletedOnboarding = hasCompletedOnboarding
+    hasCompletedOnboarding = hasCompletedOnboarding,
+    useTimeSlotParameters = useTimeSlotParameters,
+    morningIsf = morningIsf,
+    morningCarbRatio = morningCarbRatio,
+    afternoonIsf = afternoonIsf,
+    afternoonCarbRatio = afternoonCarbRatio,
+    nightIsf = nightIsf,
+    nightCarbRatio = nightCarbRatio,
+    basalReminderEnabled = basalReminderEnabled,
+    basalReminderHour = basalReminderHour,
+    basalReminderMinute = basalReminderMinute,
+    postMealReminderEnabled = postMealReminderEnabled
 )
 
 fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
@@ -76,7 +98,18 @@ fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
     activeInsulinDurationHours = activeInsulinDurationHours,
     exerciseReductionPercent = exerciseReductionPercent,
     isVoiceMuted = isVoiceMuted,
-    hasCompletedOnboarding = hasCompletedOnboarding
+    hasCompletedOnboarding = hasCompletedOnboarding,
+    useTimeSlotParameters = useTimeSlotParameters,
+    morningIsf = morningIsf,
+    morningCarbRatio = morningCarbRatio,
+    afternoonIsf = afternoonIsf,
+    afternoonCarbRatio = afternoonCarbRatio,
+    nightIsf = nightIsf,
+    nightCarbRatio = nightCarbRatio,
+    basalReminderEnabled = basalReminderEnabled,
+    basalReminderHour = basalReminderHour,
+    basalReminderMinute = basalReminderMinute,
+    postMealReminderEnabled = postMealReminderEnabled
 )
 
 fun MealPresetDto.toDomain(): MealPreset = MealPreset(

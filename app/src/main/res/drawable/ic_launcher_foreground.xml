@@ -17,6 +17,10 @@
     <path
         android:fillColor="#FFE6D5"
         android:pathData="M67,54a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
+    <!-- Jopito masculino arriba de la cabeza -->
+    <path
+        android:fillColor="#5E3622"
+        android:pathData="M47,34 C46,24 55,22 57,31 C60,25 66,28 62,35 Z" />
     <!-- Cabeza -->
     <path
         android:fillColor="#8A563C"
@@ -32,35 +36,35 @@
     <path
         android:fillColor="#FFE6D5"
         android:pathData="M36,64a18,12 0 1,0 36,0a18,12 0 1,0 -36,0" />
-    <!-- Cachetes rosados -->
+    <!-- Cejas masculinas simpáticas -->
     <path
-        android:fillColor="#FF8FA3"
-        android:pathData="M36,61a4.5,3 0 1,0 9,0a4.5,3 0 1,0 -9,0" />
+        android:strokeColor="#4E2C1B"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M42,45 Q46.5,42.5 51,44.5" />
     <path
-        android:fillColor="#FF8FA3"
-        android:pathData="M63,61a4.5,3 0 1,0 9,0a4.5,3 0 1,0 -9,0" />
+        android:strokeColor="#4E2C1B"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M57,44.5 Q61.5,42.5 66,45" />
     <!-- Ojos -->
     <path
         android:fillColor="#2D161E"
-        android:pathData="M43,51a3.8,3.8 0 1,0 7.6,0a3.8,3.8 0 1,0 -7.6,0" />
+        android:pathData="M43,51a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0" />
     <path
         android:fillColor="#2D161E"
-        android:pathData="M57.4,51a3.8,3.8 0 1,0 7.6,0a3.8,3.8 0 1,0 -7.6,0" />
+        android:pathData="M57.8,51a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0" />
     <!-- Brillo ojos -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M45.2,49.5a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" />
+        android:pathData="M45,49.8a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M59.6,49.5a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" />
+        android:pathData="M59.8,49.8a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0" />
     <!-- Sonrisa -->
     <path
         android:strokeColor="#4E2C1B"
         android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:pathData="M46,64 Q54,71 62,64" />
-    <!-- Corazoncito rosa arriba -->
-    <path
-        android:fillColor="#D81B60"
-        android:pathData="M54,30 C51,25 45,27 47,32 C48.5,35 54,38 54,38 C54,38 59.5,35 61,32 C63,27 57,25 54,30 Z" />
+        android:pathData="M45,64 Q54,71.5 63,64" />
 </vector>

@@ -2,6 +2,7 @@ package com.monogluco.app.presentation.settings
 
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.PenStep
+import com.monogluco.app.presentation.calculator.FakeReminderScheduler
 import com.monogluco.app.presentation.calculator.FakeSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,7 +38,8 @@ class SettingsViewModelTest {
     @Test
     fun `completeOnboarding saves custom normal range, ISF, carb ratio and marks onboarding done`() = runTest {
         val repo = FakeSettingsRepository(InsulinParameters(hasCompletedOnboarding = false))
-        val viewModel = SettingsViewModel(repo)
+        val scheduler = FakeReminderScheduler()
+        val viewModel = SettingsViewModel(repo, scheduler)
 
         val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.loadedParameters.collect {}

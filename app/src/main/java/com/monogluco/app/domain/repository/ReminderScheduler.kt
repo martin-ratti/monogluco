@@ -1,0 +1,7 @@
+package com.monogluco.app.domain.repository
+
+interface ReminderScheduler {
+    fun syncBasalDailyReminder(enabled: Boolean, hour: Int, minute: Int)
+    fun schedulePostDoseReminder(delayMinutes: Int = 120)
+    fun cancelPostDoseReminder()
+}

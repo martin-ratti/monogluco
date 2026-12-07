@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.PenStep
+import com.monogluco.app.domain.repository.ReminderScheduler
 import com.monogluco.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -15,7 +16,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
 
     val loadedParameters: StateFlow<InsulinParameters?> = settingsRepository.observeParameters()
@@ -46,12 +48,20 @@ class SettingsViewModel(
         val current = loadedParameters.value ?: parameters.value
         val safeMin = normalRangeMin.coerceIn(50, 130)
         val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 100), 260)
+        val safeIsf = sensitivityFactor.coerceIn(5, 200)
+        val safeCarb = carbRatio.coerceIn(1, 60)
         val sanitized = current.copy(
             normalRangeMinMgDl = safeMin,
             normalRangeMaxMgDl = safeMax,
             targetGlucoseMgDl = targetGlucose.coerceIn(80, 240),
-            sensitivityFactorMgDlPerUnit = sensitivityFactor.coerceIn(5, 200),
-            carbRatioGramsPerUnit = carbRatio.coerceIn(1, 60),
+            sensitivityFactorMgDlPerUnit = safeIsf,
+            carbRatioGramsPerUnit = safeCarb,
+            morningIsf = safeIsf,
+            morningCarbRatio = safeCarb,
+            afternoonIsf = safeIsf,
+            afternoonCarbRatio = safeCarb,
+            nightIsf = safeIsf,
+            nightCarbRatio = safeCarb,
             penStepUnits = penStep,
             hasCompletedOnboarding = true
         )
@@ -70,11 +80,25 @@ class SettingsViewModel(
         penStep: PenStep,
         roundingMode: DoseRoundingMode,
         activeInsulinHours: Double,
-        exerciseReductionPercent: Int
+        exerciseReductionPercent: Int,
+        useTimeSlotParameters: Boolean = parameters.value.useTimeSlotParameters,
+        morningIsf: Int = parameters.value.morningIsf,
+        morningCarbRatio: Int = parameters.value.morningCarbRatio,
+        afternoonIsf: Int = parameters.value.afternoonIsf,
+        afternoonCarbRatio: Int = parameters.value.afternoonCarbRatio,
+        nightIsf: Int = parameters.value.nightIsf,
+        nightCarbRatio: Int = parameters.value.nightCarbRatio,
+        basalReminderEnabled: Boolean = parameters.value.basalReminderEnabled,
+        basalReminderHour: Int = parameters.value.basalReminderHour,
+        basalReminderMinute: Int = parameters.value.basalReminderMinute,
+        postMealReminderEnabled: Boolean = parameters.value.postMealReminderEnabled
     ) {
         val current = parameters.value
         val safeMin = normalRangeMin.coerceIn(50, 130)
         val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 100), 260)
+        val safeHour = basalReminderHour.coerceIn(0, 23)
+        val safeMinute = basalReminderMinute.coerceIn(0, 59)
+
         val sanitized = current.copy(
             normalRangeMinMgDl = safeMin,
             normalRangeMaxMgDl = safeMax,
@@ -86,11 +110,30 @@ class SettingsViewModel(
             roundingMode = roundingMode,
             activeInsulinDurationHours = activeInsulinHours.coerceIn(2.0, 6.0),
             exerciseReductionPercent = exerciseReductionPercent.coerceIn(0, 60),
+            useTimeSlotParameters = useTimeSlotParameters,
+            morningIsf = morningIsf.coerceIn(5, 200),
+            morningCarbRatio = morningCarbRatio.coerceIn(1, 60),
+            afternoonIsf = afternoonIsf.coerceIn(5, 200),
+            afternoonCarbRatio = afternoonCarbRatio.coerceIn(1, 60),
+            nightIsf = nightIsf.coerceIn(5, 200),
+            nightCarbRatio = nightCarbRatio.coerceIn(1, 60),
+            basalReminderEnabled = basalReminderEnabled,
+            basalReminderHour = safeHour,
+            basalReminderMinute = safeMinute,
+            postMealReminderEnabled = postMealReminderEnabled,
             hasCompletedOnboarding = true
         )
         viewModelScope.launch {
             settingsRepository.updateParameters(sanitized)
-            _messages.emit("Parámetros guardados correctamente")
+            reminderScheduler.syncBasalDailyReminder(
+                enabled = sanitized.basalReminderEnabled,
+                hour = sanitized.basalReminderHour,
+                minute = sanitized.basalReminderMinute
+            )
+            if (!sanitized.postMealReminderEnabled) {
+                reminderScheduler.cancelPostDoseReminder()
+            }
+            _messages.emit("Parámetros y recordatorios guardados")
         }
     }
 }

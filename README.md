@@ -1,39 +1,35 @@
 # 🐵 MonoGluco
 
-Aplicación Android personal en **Kotlin + Jetpack Compose** diseñada para facilitar el cálculo diario de insulina rápida (corrección + comidas) sin hacer cuentas a mano, acompañada por un avatar interactivo de un monito.
+Aplicación Android personal en **Kotlin + Jetpack Compose** diseñada para facilitar el cálculo diario de insulina rápida (corrección + comidas) sin hacer cuentas a mano, con estética **rosa** para ella y acompañada por un avatar interactivo de un monito (masculino, listo para sumar tu voz pregrabada).
 
 ---
 
-## ✨ Qué incluye esta versión (`v0.1.0`)
+## ✨ Qué incluye esta versión (`v0.2.0`)
 
-- **Configuración inicial al primer abrir (Onboarding):** Pregunta el rango de glucosa normal (mínimo y máximo), objetivo (`150 mg/dL`), factor de sensibilidad (`1 U = 35 mg/dL`), ratio de carbohidratos (`1 U = 15 g`) y paso de lapicera, dejando todo editable en cualquier momento desde **Ajustes**.
-- **Calculadora sin cuentas a mano:** Ingresás la glucemia actual, tocás tus comidas frecuentes (con tamaño *Chica / Normal / Abundante*) y opcionalmente activás el modo *Voy a caminar / entrenar*.
-- **Protecciones de seguridad:**
-  - Alerta de hipoglucemia (`0 U`) si la glucemia está por debajo del mínimo del rango normal.
-  - Freno anti-error de tipeo (`< 20` o `> 600 mg/dL`).
-  - Cálculo y descuento de **insulina activa (IOB)** para evitar apilamiento de dosis recientes.
-  - Aviso cuando una dosis supera el tope máximo configurado.
-- **Avatar interactivo del monito:** Expresiones animadas y mensajes cálidos en español (preparado para incorporar audios pregrabados con voz real en la Fase 2).
-- **Check diario de insulina lenta (basal)**, catálogo editable de **Mis comidas** e **Historial local automático**.
+- **Configuración inicial (primer abrir) y Ajustes completos:** Rango de glucosa normal con mínimo y máximo (`80–150 mg/dL`), objetivo (`150 mg/dL`), sensibilidad (`1 U = 35 mg/dL`), ratio de carbohidratos (`1 U = 15 g`), paso de lapicera (`1 U` / `0.5 U`) y opción de **parámetros distintos por franja horaria (Mañana / Tarde / Noche)**.
+- **Calculadora guiada paso a paso:**
+  - Grilla visual de comidas frecuentes con porciones **Chica / Mediana / Grande** y **mini-ejemplos cotidianos** por plato.
+  - Desplegable claro para sumar acompañamientos/postres + **buscador offline de 24 comidas fuera de casa** (empanadas, arroz, helado, alfajor, sándwich, etc.) con selector de cantidad.
+  - Switch de **actividad física**, check diario de **insulina lenta (basal)** e **insulina activa (IOB)**.
+- **Protecciones de seguridad:** Alerta de hipoglucemia (`0 U`) debajo del mínimo normal, freno anti-error de tipeo (`< 20` o `> 600 mg/dL`), aviso de tope máximo seguro, candado en Ajustes y confirmación antes de borrar.
+- **Historial, estadísticas y reporte médico:** Filtros `7 días / 30 días / Todo`, porcentaje en rango, promedio de glucemia, racha en rango y exportación en 1 toque a **PDF médico** y **CSV**.
+- **Recordatorios locales en el celular:** Aviso diario configurable de insulina lenta (solo si aún no la marcó) y aviso opcional a las **2 horas post-aplicación**.
+- **Avatar masculino del monito:** 7 expresiones congruentes con el cálculo y los mensajes (preparado para incorporar audios pregrabados con tu voz real en la próxima iteración).
 
 ---
 
 ## 📄 Documentación del Proyecto
 
-- [**PLAN_PROYECTO.md**](./PLAN_PROYECTO.md) — Qué se va a hacer: arquitectura, reglas de cálculo, protecciones de seguridad y roadmap por fases.
-- [**ESTADO_AVANCE.md**](./ESTADO_AVANCE.md) — Qué ya está hecho en esta versión y qué falta para las próximas iteraciones.
+- [**PLAN_PROYECTO.md**](./PLAN_PROYECTO.md) — Qué se va a hacer: arquitectura, fórmulas, protecciones de seguridad y roadmap.
+- [**ESTADO_AVANCE.md**](./ESTADO_AVANCE.md) — Qué ya está hecho (`v0.2.0`) y qué falta (la integración de audios con tu voz).
 
 ---
 
 ## 🛠️ Requisitos y Cómo Ejecutar
 
-- **Android Studio** (con JDK moderno / JBR incluido)
+- **Android Studio** (con JDK/JBR incluido)
 - **Android SDK 37** (`minSdk 26`)
 - **Gradle 9.6.0** (incluido mediante wrapper)
-
-### Abrir en Android Studio
-1. Cloná el repositorio y abrilo en Android Studio.
-2. Esperá a que finalice Gradle Sync y ejecutá la app en un emulador o teléfono Android.
 
 ### Compilar y correr tests desde terminal (Windows PowerShell)
 ```powershell
