@@ -1,0 +1,117 @@
+package com.monogluco.app.data.local
+
+import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.DoseRoundingMode
+import com.monogluco.app.domain.model.InsulinParameters
+import com.monogluco.app.domain.model.MealInputMode
+import com.monogluco.app.domain.model.MealPreset
+import com.monogluco.app.domain.model.PenStep
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class InsulinParametersDto(
+    val targetGlucoseMgDl: Int = 150,
+    val sensitivityFactorMgDlPerUnit: Int = 35,
+    val carbRatioGramsPerUnit: Int = 15,
+    val normalRangeMinMgDl: Int = 80,
+    val normalRangeMaxMgDl: Int = 150,
+    val maxSafeDoseUnits: Double = 15.0,
+    val penStepUnits: String = PenStep.ONE_UNIT.name,
+    val roundingMode: String = DoseRoundingMode.NEAREST.name,
+    val activeInsulinDurationHours: Double = 4.0,
+    val exerciseReductionPercent: Int = 20,
+    val isVoiceMuted: Boolean = true,
+    val hasCompletedOnboarding: Boolean = false
+)
+
+@Serializable
+data class MealPresetDto(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val inputMode: String = MealInputMode.CARBS_GRAMS.name,
+    val insulinUnits: Double = 0.0,
+    val carbsGrams: Int = 0
+)
+
+@Serializable
+data class DoseRecordDto(
+    val id: String,
+    val timestampEpochMillis: Long,
+    val glucoseMgDl: Int,
+    val mealSummary: String,
+    val correctionUnits: Double,
+    val mealUnits: Double,
+    val appliedUnits: Double,
+    val hadExerciseAdjustment: Boolean = false
+)
+
+fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
+    targetGlucoseMgDl = targetGlucoseMgDl,
+    sensitivityFactorMgDlPerUnit = sensitivityFactorMgDlPerUnit,
+    carbRatioGramsPerUnit = carbRatioGramsPerUnit,
+    normalRangeMinMgDl = normalRangeMinMgDl,
+    normalRangeMaxMgDl = normalRangeMaxMgDl,
+    maxSafeDoseUnits = maxSafeDoseUnits,
+    penStepUnits = runCatching { PenStep.valueOf(penStepUnits) }.getOrDefault(PenStep.ONE_UNIT),
+    roundingMode = runCatching { DoseRoundingMode.valueOf(roundingMode) }.getOrDefault(DoseRoundingMode.NEAREST),
+    activeInsulinDurationHours = activeInsulinDurationHours,
+    exerciseReductionPercent = exerciseReductionPercent,
+    isVoiceMuted = isVoiceMuted,
+    hasCompletedOnboarding = hasCompletedOnboarding
+)
+
+fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
+    targetGlucoseMgDl = targetGlucoseMgDl,
+    sensitivityFactorMgDlPerUnit = sensitivityFactorMgDlPerUnit,
+    carbRatioGramsPerUnit = carbRatioGramsPerUnit,
+    normalRangeMinMgDl = normalRangeMinMgDl,
+    normalRangeMaxMgDl = normalRangeMaxMgDl,
+    maxSafeDoseUnits = maxSafeDoseUnits,
+    penStepUnits = penStepUnits.name,
+    roundingMode = roundingMode.name,
+    activeInsulinDurationHours = activeInsulinDurationHours,
+    exerciseReductionPercent = exerciseReductionPercent,
+    isVoiceMuted = isVoiceMuted,
+    hasCompletedOnboarding = hasCompletedOnboarding
+)
+
+fun MealPresetDto.toDomain(): MealPreset = MealPreset(
+    id = id,
+    name = name,
+    emoji = emoji,
+    inputMode = runCatching { MealInputMode.valueOf(inputMode) }.getOrDefault(MealInputMode.CARBS_GRAMS),
+    insulinUnits = insulinUnits,
+    carbsGrams = carbsGrams
+)
+
+fun MealPreset.toDto(): MealPresetDto = MealPresetDto(
+    id = id,
+    name = name,
+    emoji = emoji,
+    inputMode = inputMode.name,
+    insulinUnits = insulinUnits,
+    carbsGrams = carbsGrams
+)
+
+fun DoseRecordDto.toDomain(): DoseRecord = DoseRecord(
+    id = id,
+    timestampEpochMillis = timestampEpochMillis,
+    glucoseMgDl = glucoseMgDl,
+    mealSummary = mealSummary,
+    correctionUnits = correctionUnits,
+    mealUnits = mealUnits,
+    appliedUnits = appliedUnits,
+    hadExerciseAdjustment = hadExerciseAdjustment
+)
+
+fun DoseRecord.toDto(): DoseRecordDto = DoseRecordDto(
+    id = id,
+    timestampEpochMillis = timestampEpochMillis,
+    glucoseMgDl = glucoseMgDl,
+    mealSummary = mealSummary,
+    correctionUnits = correctionUnits,
+    mealUnits = mealUnits,
+    appliedUnits = appliedUnits,
+    hadExerciseAdjustment = hadExerciseAdjustment
+)

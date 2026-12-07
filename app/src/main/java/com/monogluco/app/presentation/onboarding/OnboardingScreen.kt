@@ -1,0 +1,259 @@
+package com.monogluco.app.presentation.onboarding
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.monogluco.app.domain.model.InsulinParameters
+import com.monogluco.app.domain.model.MonkeyMood
+import com.monogluco.app.domain.model.PenStep
+import com.monogluco.app.presentation.components.MonkeyAvatarCard
+
+@Composable
+fun OnboardingScreen(
+    initialParameters: InsulinParameters,
+    onComplete: (
+        normalRangeMin: Int,
+        normalRangeMax: Int,
+        targetGlucose: Int,
+        sensitivityFactor: Int,
+        carbRatio: Int,
+        penStep: PenStep
+    ) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var minNormalText by remember { mutableStateOf(initialParameters.normalRangeMinMgDl.toString()) }
+    var maxNormalText by remember { mutableStateOf(initialParameters.normalRangeMaxMgDl.toString()) }
+    var targetText by remember { mutableStateOf(initialParameters.targetGlucoseMgDl.toString()) }
+    var isfText by remember { mutableStateOf(initialParameters.sensitivityFactorMgDlPerUnit.toString()) }
+    var carbRatioText by remember { mutableStateOf(initialParameters.carbRatioGramsPerUnit.toString()) }
+    var selectedPenStep by remember { mutableStateOf(initialParameters.penStepUnits) }
+
+    val minNormal = minNormalText.toIntOrNull()
+    val maxNormal = maxNormalText.toIntOrNull()
+    val target = targetText.toIntOrNull()
+    val isf = isfText.toIntOrNull()
+    val carbRatio = carbRatioText.toIntOrNull()
+
+    val validationError: String? = when {
+        minNormal == null || maxNormal == null || target == null || isf == null || carbRatio == null ->
+            "Completá todos los campos numéricos para arrancar."
+        minNormal < 50 || minNormal > 130 ->
+            "El mínimo normal debería estar entre 50 y 130 mg/dL."
+        maxNormal <= minNormal ->
+            "El máximo del rango normal tiene que ser mayor que el mínimo."
+        target < 80 || target > 240 ->
+            "El valor objetivo debería estar entre 80 y 240 mg/dL."
+        isf < 5 ->
+            "Indicá cuánto te baja 1 unidad de insulina (al menos 5 mg/dL)."
+        carbRatio < 1 ->
+            "Indicá cuántos gramos de carbohidratos cubre 1 unidad."
+        else -> null
+    }
+
+    Scaffold(modifier = modifier) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "🐵 Configuración inicial",
+                style = MaterialTheme.typography.headlineSmall
+            )
+
+            MonkeyAvatarCard(
+                mood = MonkeyMood.IDLE,
+                message = "¡Bienvenida a MonoGluco! Antes de arrancar, confirmemos tus valores de hoy. Como el médico suele ajustarlos seguido, vas a poder cambiarlos cuando quieras desde Ajustes.",
+                isVoiceMuted = true,
+                onToggleMute = {}
+            )
+
+            // Rango de glucosa normal en sangre
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Rango de glucosa normal en sangre",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Debajo del mínimo te aviso si estás baja; arriba del máximo calculamos corrección.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = minNormalText,
+                            onValueChange = { minNormalText = it.filter(Char::isDigit).take(3) },
+                            label = { Text("Mínimo") },
+                            suffix = { Text("mg/dL") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = maxNormalText,
+                            onValueChange = { maxNormalText = it.filter(Char::isDigit).take(3) },
+                            label = { Text("Máximo") },
+                            suffix = { Text("mg/dL") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Parámetros de insulina
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Tus valores actuales de insulina",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    OutlinedTextField(
+                        value = targetText,
+                        onValueChange = { targetText = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Valor objetivo al corregir") },
+                        supportingText = { Text("El valor al que buscás llegar normalmente") },
+                        suffix = { Text("mg/dL") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = isfText,
+                        onValueChange = { isfText = it.filter(Char::isDigit).take(3) },
+                        label = { Text("1 unidad de insulina te baja") },
+                        supportingText = { Text("Factor de sensibilidad (ej: 35 mg/dL)") },
+                        suffix = { Text("mg/dL") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = carbRatioText,
+                        onValueChange = { carbRatioText = it.filter(Char::isDigit).take(3) },
+                        label = { Text("1 unidad de insulina cubre") },
+                        supportingText = { Text("Ratio de carbohidratos (ej: 15 g)") },
+                        suffix = { Text("g carbos") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "Paso de tu lapicera:",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PenStep.entries.forEach { step ->
+                            FilterChip(
+                                selected = selectedPenStep == step,
+                                onClick = { selectedPenStep = step },
+                                label = { Text(step.label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (validationError != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = validationError,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    if (validationError == null &&
+                        minNormal != null &&
+                        maxNormal != null &&
+                        target != null &&
+                        isf != null &&
+                        carbRatio != null
+                    ) {
+                        onComplete(minNormal, maxNormal, target, isf, carbRatio, selectedPenStep)
+                    }
+                },
+                enabled = validationError == null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    text = "Guardar y empezar a usar MonoGluco",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+
+            Text(
+                text = "Estos valores quedan guardados en tu teléfono y los podés actualizar en segundos desde Ajustes cada vez que cambie tu esquema médico.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}

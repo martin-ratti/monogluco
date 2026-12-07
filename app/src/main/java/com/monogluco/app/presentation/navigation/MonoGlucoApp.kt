@@ -1,0 +1,194 @@
+package com.monogluco.app.presentation.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.monogluco.app.di.AppContainer
+import com.monogluco.app.presentation.calculator.CalculatorScreen
+import com.monogluco.app.presentation.calculator.CalculatorViewModel
+import com.monogluco.app.presentation.history.HistoryScreen
+import com.monogluco.app.presentation.history.HistoryViewModel
+import com.monogluco.app.presentation.meals.MealsScreen
+import com.monogluco.app.presentation.meals.MealsViewModel
+import com.monogluco.app.presentation.onboarding.OnboardingScreen
+import com.monogluco.app.presentation.settings.SettingsScreen
+import com.monogluco.app.presentation.settings.SettingsViewModel
+
+private enum class MonoGlucoDestination(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+) {
+    CALCULATOR("calculator", "Calcular", Icons.Default.Calculate),
+    MEALS("meals", "Comidas", Icons.Default.Restaurant),
+    HISTORY("history", "Historial", Icons.Default.History),
+    SETTINGS("settings", "Ajustes", Icons.Default.Tune)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MonoGlucoApp(container: AppContainer) {
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = simpleFactory {
+            SettingsViewModel(settingsRepository = container.settingsRepository)
+        }
+    )
+
+    val loadedParams by settingsViewModel.loadedParameters.collectAsStateWithLifecycle()
+
+    when (val currentParams = loadedParams) {
+        null -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            )
+        }
+
+        else -> if (!currentParams.hasCompletedOnboarding) {
+            OnboardingScreen(
+                initialParameters = currentParams,
+                onComplete = settingsViewModel::completeOnboarding
+            )
+        } else {
+            MonoGlucoMainScaffold(
+                container = container,
+                settingsViewModel = settingsViewModel
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MonoGlucoMainScaffold(
+    container: AppContainer,
+    settingsViewModel: SettingsViewModel
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val calculatorViewModel: CalculatorViewModel = viewModel(
+        factory = simpleFactory {
+            CalculatorViewModel(
+                settingsRepository = container.settingsRepository,
+                mealPresetRepository = container.mealPresetRepository,
+                doseHistoryRepository = container.doseHistoryRepository,
+                voicePlayer = container.voiceAnnouncementPlayer,
+                calculateBolusUseCase = container.calculateBolusUseCase,
+                calculateActiveInsulinUseCase = container.calculateActiveInsulinUseCase
+            )
+        }
+    )
+
+    val mealsViewModel: MealsViewModel = viewModel(
+        factory = simpleFactory {
+            MealsViewModel(
+                mealPresetRepository = container.mealPresetRepository,
+                settingsRepository = container.settingsRepository
+            )
+        }
+    )
+
+    val historyViewModel: HistoryViewModel = viewModel(
+        factory = simpleFactory {
+            HistoryViewModel(
+                doseHistoryRepository = container.doseHistoryRepository,
+                settingsRepository = container.settingsRepository
+            )
+        }
+    )
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = "🐵 MonoGluco",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                MonoGlucoDestination.entries.forEach { destination ->
+                    NavigationBarItem(
+                        selected = currentRoute == destination.route,
+                        onClick = {
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        label = { Text(destination.label) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = MonoGlucoDestination.CALCULATOR.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(MonoGlucoDestination.CALCULATOR.route) {
+                CalculatorScreen(viewModel = calculatorViewModel)
+            }
+            composable(MonoGlucoDestination.MEALS.route) {
+                MealsScreen(viewModel = mealsViewModel)
+            }
+            composable(MonoGlucoDestination.HISTORY.route) {
+                HistoryScreen(viewModel = historyViewModel)
+            }
+            composable(MonoGlucoDestination.SETTINGS.route) {
+                SettingsScreen(viewModel = settingsViewModel)
+            }
+        }
+    }
+}
+
+private inline fun <reified T : ViewModel> simpleFactory(
+    crossinline creator: () -> T
+): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <VM : ViewModel> create(modelClass: Class<VM>): VM = creator() as VM
+}

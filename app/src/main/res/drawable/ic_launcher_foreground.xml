@@ -1,0 +1,55 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Oreja izquierda -->
+    <path
+        android:fillColor="#7B4B2A"
+        android:pathData="M24,52a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
+    <path
+        android:fillColor="#F4C79B"
+        android:pathData="M28,52a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
+    <!-- Oreja derecha -->
+    <path
+        android:fillColor="#7B4B2A"
+        android:pathData="M62,52a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
+    <path
+        android:fillColor="#F4C79B"
+        android:pathData="M66,52a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
+    <!-- Cabeza -->
+    <path
+        android:fillColor="#7B4B2A"
+        android:pathData="M31,54a23,23 0 1,0 46,0a23,23 0 1,0 -46,0" />
+    <!-- Cara superior -->
+    <path
+        android:fillColor="#F4C79B"
+        android:pathData="M37,48a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
+    <path
+        android:fillColor="#F4C79B"
+        android:pathData="M51,48a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
+    <!-- Hocico -->
+    <path
+        android:fillColor="#F4C79B"
+        android:pathData="M36,62a18,12 0 1,0 36,0a18,12 0 1,0 -36,0" />
+    <!-- Ojos -->
+    <path
+        android:fillColor="#2D1B0E"
+        android:pathData="M43,49a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
+    <path
+        android:fillColor="#2D1B0E"
+        android:pathData="M58,49a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
+    <!-- Brillo ojos -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,48a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,48a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0" />
+    <!-- Sonrisa -->
+    <path
+        android:strokeColor="#5A3219"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M45,62 Q54,70 63,62" />
+</vector>
