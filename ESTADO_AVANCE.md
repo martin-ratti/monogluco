@@ -1,17 +1,19 @@
 # 📋 MonoGluco — Estado de Avance (Qué se hizo y qué falta)
 
-**Versión actual:** `v0.1.0` (MVP usable sin audios de voz)  
+**Versión actual:** `v0.1.1` (Rediseño UX/UI Rosa + mini-ejemplos de porciones y extras)  
 **Última actualización:** 07/12/2026
 
 ---
 
-## ✅ Qué ya está hecho (`v0.1.0`)
+## ✅ Qué ya está hecho (`v0.1.0` → `v0.1.1`)
 
 ### 1. Arquitectura y Base del Proyecto
 - [x] Proyecto Android nativo en **Kotlin 2.2.10 + Jetpack Compose (Material 3) + AGP 9.4.1 + Gradle 9.6.0**.
 - [x] Estructura **Clean Architecture** (`domain` 100% Kotlin puro, `data`, `presentation`, `di`).
 - [x] Persistencia local offline con **DataStore Preferences + `kotlinx.serialization`**.
-- [x] Ícono adaptativo vectorial propio del monito (`ic_launcher`) y tema cálido con soporte para modo claro y oscuro.
+- [x] **Identidad visual Rosa (Blossom & Berry Rose):** Rediseño integral con paleta rosada cálida y moderna (modo claro y oscuro), ícono adaptativo propio del monito en fondo rosa pastel con cachetes rosados y corazón, y tarjetas guiadas por pasos (`1`, `2`).
+- [x] **Porciones Chica / Mediana / Grande con mini-ejemplos reales:** Cada comida muestra en 3 tarjetas claras qué significa cada tamaño (ej. en Pizza: *"1 porción y media"*, *"2 porciones normales"*, *"3 porciones"*), también personalizables desde *Mis comidas*.
+- [x] **Selector claro de acompañamientos y postres fuera de lista:** Se reemplazó el confuso *"Extra manual"* por un desplegable opcional (*"¿Sumás pan, postre o algo fuera de la lista?"*) con ejemplos cotidianos de 1 toque (*Poquito*, *Postre o vaso dulce*, *Postre grande*) más ajuste fino opcional.
 
 ### 2. Configuración Inicial (Primer Abrir) y Ajustes Parametrizables
 - [x] **Onboarding en el primer inicio (`OnboardingScreen`):** Pregunta todos los parámetros antes de empezar, pre-cargados con los valores actuales (`Objetivo: 150 mg/dL`, `1 U baja 35 mg/dL`, `1 U cubre 15 g carbos`, `Rango normal: 80–150 mg/dL`, `Paso de lapicera: 1 U / 0.5 U`).

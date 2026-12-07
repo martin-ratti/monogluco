@@ -5,51 +5,62 @@
     android:viewportHeight="108">
     <!-- Oreja izquierda -->
     <path
-        android:fillColor="#7B4B2A"
-        android:pathData="M24,52a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
+        android:fillColor="#8A563C"
+        android:pathData="M23,54a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
     <path
-        android:fillColor="#F4C79B"
-        android:pathData="M28,52a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
+        android:fillColor="#FFE6D5"
+        android:pathData="M27,54a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
     <!-- Oreja derecha -->
     <path
-        android:fillColor="#7B4B2A"
-        android:pathData="M62,52a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
+        android:fillColor="#8A563C"
+        android:pathData="M63,54a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
     <path
-        android:fillColor="#F4C79B"
-        android:pathData="M66,52a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
+        android:fillColor="#FFE6D5"
+        android:pathData="M67,54a7,7 0 1,0 14,0a7,7 0 1,0 -14,0" />
     <!-- Cabeza -->
     <path
-        android:fillColor="#7B4B2A"
-        android:pathData="M31,54a23,23 0 1,0 46,0a23,23 0 1,0 -46,0" />
-    <!-- Cara superior -->
+        android:fillColor="#8A563C"
+        android:pathData="M31,56a23,23 0 1,0 46,0a23,23 0 1,0 -46,0" />
+    <!-- Parte superior clara -->
     <path
-        android:fillColor="#F4C79B"
-        android:pathData="M37,48a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
+        android:fillColor="#FFE6D5"
+        android:pathData="M37,50a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
     <path
-        android:fillColor="#F4C79B"
-        android:pathData="M51,48a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
+        android:fillColor="#FFE6D5"
+        android:pathData="M51,50a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
     <!-- Hocico -->
     <path
-        android:fillColor="#F4C79B"
-        android:pathData="M36,62a18,12 0 1,0 36,0a18,12 0 1,0 -36,0" />
+        android:fillColor="#FFE6D5"
+        android:pathData="M36,64a18,12 0 1,0 36,0a18,12 0 1,0 -36,0" />
+    <!-- Cachetes rosados -->
+    <path
+        android:fillColor="#FF8FA3"
+        android:pathData="M36,61a4.5,3 0 1,0 9,0a4.5,3 0 1,0 -9,0" />
+    <path
+        android:fillColor="#FF8FA3"
+        android:pathData="M63,61a4.5,3 0 1,0 9,0a4.5,3 0 1,0 -9,0" />
     <!-- Ojos -->
     <path
-        android:fillColor="#2D1B0E"
-        android:pathData="M43,49a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
+        android:fillColor="#2D161E"
+        android:pathData="M43,51a3.8,3.8 0 1,0 7.6,0a3.8,3.8 0 1,0 -7.6,0" />
     <path
-        android:fillColor="#2D1B0E"
-        android:pathData="M58,49a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
+        android:fillColor="#2D161E"
+        android:pathData="M57.4,51a3.8,3.8 0 1,0 7.6,0a3.8,3.8 0 1,0 -7.6,0" />
     <!-- Brillo ojos -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M45,48a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0" />
+        android:pathData="M45.2,49.5a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M60,48a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0" />
+        android:pathData="M59.6,49.5a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" />
     <!-- Sonrisa -->
     <path
-        android:strokeColor="#5A3219"
+        android:strokeColor="#4E2C1B"
         android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:pathData="M45,62 Q54,70 63,62" />
+        android:pathData="M46,64 Q54,71 62,64" />
+    <!-- Corazoncito rosa arriba -->
+    <path
+        android:fillColor="#D81B60"
+        android:pathData="M54,30 C51,25 45,27 47,32 C48.5,35 54,38 54,38 C54,38 59.5,35 61,32 C63,27 57,25 54,30 Z" />
 </vector>

@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.max
@@ -34,7 +33,9 @@ import kotlin.math.round
 private data class DraftInputs(
     val glucoseInput: String = "",
     val selectedMeals: List<SelectedMeal> = emptyList(),
+    val selectedQuickExtra: QuickExtraOption = QuickExtraOption.NONE,
     val manualExtraUnits: Double = 0.0,
+    val isExtraSectionExpanded: Boolean = false,
     val isExercisePlanned: Boolean = false
 )
 
@@ -68,16 +69,18 @@ class CalculatorViewModel(
             durationHours = params.activeInsulinDurationHours
         )
 
-        // Sincronizar comidas seleccionadas por si se editó o borró alguna
         val syncedSelected = draft.selectedMeals.mapNotNull { selected ->
             val fresh = meals.find { it.id == selected.preset.id }
             fresh?.let { selected.copy(preset = it) }
         }
 
+        val combinedExtraUnits = draft.selectedQuickExtra.unitsFor(params.carbRatioGramsPerUnit) +
+            draft.manualExtraUnits
+
         val calculation = calculateBolusUseCase(
             glucoseInput = draft.glucoseInput,
             selectedMeals = syncedSelected,
-            manualExtraUnits = draft.manualExtraUnits,
+            manualExtraUnits = combinedExtraUnits,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
             params = params
@@ -89,7 +92,9 @@ class CalculatorViewModel(
             glucoseInput = draft.glucoseInput,
             availableMeals = meals,
             selectedMeals = syncedSelected,
+            selectedQuickExtra = draft.selectedQuickExtra,
             manualExtraUnits = draft.manualExtraUnits,
+            isExtraSectionExpanded = draft.isExtraSectionExpanded,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
             parameters = params,
@@ -118,7 +123,7 @@ class CalculatorViewModel(
             val updated = if (exists) {
                 current.selectedMeals.filterNot { it.preset.id == meal.id }
             } else {
-                current.selectedMeals + SelectedMeal(preset = meal, portionSize = PortionSize.NORMAL)
+                current.selectedMeals + SelectedMeal(preset = meal, portionSize = PortionSize.MEDIUM)
             }
             current.copy(selectedMeals = updated)
         }
@@ -130,6 +135,17 @@ class CalculatorViewModel(
                 if (item.preset.id == mealId) item.copy(portionSize = portionSize) else item
             }
             current.copy(selectedMeals = updated)
+        }
+    }
+
+    fun onToggleExtraSection() {
+        draftInputs.update { it.copy(isExtraSectionExpanded = !it.isExtraSectionExpanded) }
+    }
+
+    fun onSelectQuickExtra(option: QuickExtraOption) {
+        draftInputs.update { current ->
+            val next = if (current.selectedQuickExtra == option) QuickExtraOption.NONE else option
+            current.copy(selectedQuickExtra = next)
         }
     }
 
@@ -179,15 +195,14 @@ class CalculatorViewModel(
 
         val mealText = buildList {
             state.selectedMeals.forEach { selected ->
-                val portion = if (selected.portionSize == PortionSize.NORMAL) {
-                    ""
-                } else {
-                    " (${selected.portionSize.label})"
-                }
+                val portion = " (${selected.portionSize.label})"
                 add("${selected.preset.emoji} ${selected.preset.name}$portion")
             }
+            if (state.selectedQuickExtra != QuickExtraOption.NONE) {
+                add("${state.selectedQuickExtra.emoji} Extra: ${state.selectedQuickExtra.title}")
+            }
             if (state.manualExtraUnits > 0.0) {
-                add("Extra +${UnitsFormatter.format(state.manualExtraUnits)} U")
+                add("Ajuste +${UnitsFormatter.format(state.manualExtraUnits)} U")
             }
         }.ifEmpty { listOf("Solo corrección") }.joinToString(", ")
 

@@ -74,7 +74,7 @@ class CalculateBolusUseCaseTest {
     fun `correction plus papas 30g at ratio 15 calculates 4 units and mentions meal`() {
         val result = useCase(
             glucoseInput = "220",
-            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.NORMAL)),
+            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.MEDIUM)),
             params = defaultParams
         ) as BolusCalculationResult.SuggestedDose
 
@@ -89,7 +89,7 @@ class CalculateBolusUseCaseTest {
     fun `correction plus pastas 60g at ratio 15 calculates 6 units`() {
         val result = useCase(
             glucoseInput = "220",
-            selectedMeals = listOf(SelectedMeal(pastasMeal, PortionSize.NORMAL)),
+            selectedMeals = listOf(SelectedMeal(pastasMeal, PortionSize.MEDIUM)),
             params = defaultParams
         ) as BolusCalculationResult.SuggestedDose
 
@@ -103,7 +103,7 @@ class CalculateBolusUseCaseTest {
         val updatedParams = defaultParams.copy(carbRatioGramsPerUnit = 10)
         val result = useCase(
             glucoseInput = "120",
-            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.NORMAL)),
+            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.MEDIUM)),
             params = updatedParams
         ) as BolusCalculationResult.SuggestedDose
 
@@ -136,7 +136,7 @@ class CalculateBolusUseCaseTest {
     fun `glucose in normal range with meal suggests only meal units`() {
         val result = useCase(
             glucoseInput = "120",
-            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.NORMAL)),
+            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.MEDIUM)),
             params = defaultParams
         ) as BolusCalculationResult.SuggestedDose
 
@@ -150,7 +150,7 @@ class CalculateBolusUseCaseTest {
     fun `glucose below normalRangeMin triggers HypoglycemiaAlert even when meal is selected`() {
         val result = useCase(
             glucoseInput = "75",
-            selectedMeals = listOf(SelectedMeal(pastasMeal, PortionSize.NORMAL)),
+            selectedMeals = listOf(SelectedMeal(pastasMeal, PortionSize.MEDIUM)),
             params = defaultParams
         )
 
@@ -221,5 +221,19 @@ class CalculateBolusUseCaseTest {
         assertEquals(17.0, result.suggestedUnits, 0.001)
         assertTrue(result.exceedsMaxSafeDose)
         assertEquals(MonkeyMood.STACKING_WARNING, result.mood)
+    }
+
+    @Test
+    fun `meal presets provide concrete everyday examples for small medium and large portions`() {
+        val pizza = com.monogluco.app.domain.model.DefaultMeals.list.first { it.id == "meal_pizza" }
+        assertEquals("1 porción y media", pizza.exampleFor(PortionSize.SMALL))
+        assertEquals("2 porciones normales", pizza.exampleFor(PortionSize.MEDIUM))
+        assertEquals("3 porciones", pizza.exampleFor(PortionSize.LARGE))
+
+        // Comida personalizada sin ejemplos propios cae al texto guía por defecto
+        val custom = MealPreset(id = "custom_1", name = "Arroz", emoji = "🍚", carbsGrams = 45)
+        assertEquals(PortionSize.SMALL.defaultExample, custom.exampleFor(PortionSize.SMALL))
+        assertEquals(PortionSize.MEDIUM.defaultExample, custom.exampleFor(PortionSize.MEDIUM))
+        assertEquals(PortionSize.LARGE.defaultExample, custom.exampleFor(PortionSize.LARGE))
     }
 }

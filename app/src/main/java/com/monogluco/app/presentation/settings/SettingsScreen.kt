@@ -1,6 +1,9 @@
 package com.monogluco.app.presentation.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,9 +25,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,8 +53,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.domain.usecase.UnitsFormatter
-import com.monogluco.app.presentation.theme.WarningAmber
-import com.monogluco.app.presentation.theme.WarningAmberContainer
+import com.monogluco.app.presentation.theme.RoseOutline
+import com.monogluco.app.presentation.theme.RosePrimary
+import com.monogluco.app.presentation.theme.RosePrimaryDark
+import com.monogluco.app.presentation.theme.SakuraContainer
 
 @Composable
 fun SettingsScreen(
@@ -75,6 +87,11 @@ fun SettingsScreen(
         null
     }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = RosePrimary,
+        unfocusedBorderColor = RoseOutline
+    )
+
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
@@ -83,6 +100,7 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
@@ -99,11 +117,13 @@ fun SettingsScreen(
             )
 
             // Switch candado anti-cambios accidentales
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isEditUnlocked) WarningAmberContainer else MaterialTheme.colorScheme.surfaceVariant
+                shape = RoundedCornerShape(20.dp),
+                color = if (isEditUnlocked) SakuraContainer else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isEditUnlocked) RosePrimary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
                 )
             ) {
                 Row(
@@ -117,19 +137,28 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (isEditUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = if (isEditUnlocked) WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.padding(horizontal = 6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (isEditUnlocked) Color.White else SakuraContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isEditUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = RosePrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = if (isEditUnlocked) "Edición habilitada" else "Parámetros protegidos",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isEditUnlocked) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Activá este switch cuando el médico te ajuste valores",
+                                text = "Activá este switch cuando el médico ajuste valores",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -145,8 +174,9 @@ fun SettingsScreen(
             // Rango de glucosa normal en sangre
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -170,6 +200,8 @@ fun SettingsScreen(
                             enabled = isEditUnlocked,
                             singleLine = true,
                             isError = rangeError != null,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
@@ -181,6 +213,8 @@ fun SettingsScreen(
                             enabled = isEditUnlocked,
                             singleLine = true,
                             isError = rangeError != null,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
@@ -198,8 +232,9 @@ fun SettingsScreen(
             // Parámetros principales de insulina
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -214,6 +249,8 @@ fun SettingsScreen(
                         suffix = { Text("mg/dL") },
                         enabled = isEditUnlocked,
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -225,6 +262,8 @@ fun SettingsScreen(
                         suffix = { Text("mg/dL") },
                         enabled = isEditUnlocked,
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -236,6 +275,8 @@ fun SettingsScreen(
                         suffix = { Text("g/U") },
                         enabled = isEditUnlocked,
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -245,8 +286,9 @@ fun SettingsScreen(
             // Lapicera y redondeo
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -261,7 +303,11 @@ fun SettingsScreen(
                                 selected = selectedPenStep == step,
                                 onClick = { if (isEditUnlocked) selectedPenStep = step },
                                 enabled = isEditUnlocked,
-                                label = { Text(step.label) }
+                                label = { Text(step.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SakuraContainer,
+                                    selectedLabelColor = RosePrimaryDark
+                                )
                             )
                         }
                     }
@@ -273,7 +319,11 @@ fun SettingsScreen(
                                 selected = selectedRounding == mode,
                                 onClick = { if (isEditUnlocked) selectedRounding = mode },
                                 enabled = isEditUnlocked,
-                                label = { Text(mode.label) }
+                                label = { Text(mode.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SakuraContainer,
+                                    selectedLabelColor = RosePrimaryDark
+                                )
                             )
                         }
                     }
@@ -283,8 +333,9 @@ fun SettingsScreen(
             // Límites de seguridad y actividad
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -299,6 +350,8 @@ fun SettingsScreen(
                         suffix = { Text("U") },
                         enabled = isEditUnlocked,
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -310,6 +363,8 @@ fun SettingsScreen(
                         suffix = { Text("hs") },
                         enabled = isEditUnlocked,
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -321,6 +376,8 @@ fun SettingsScreen(
                         suffix = { Text("%") },
                         enabled = isEditUnlocked,
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -346,14 +403,19 @@ fun SettingsScreen(
                     isEditUnlocked = false
                 },
                 enabled = isEditUnlocked && rangeError == null,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Text("Guardar parámetros")
+                Text(
+                    text = "Guardar parámetros",
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
 
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Text(

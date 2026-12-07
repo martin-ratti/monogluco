@@ -40,7 +40,10 @@ class MealsViewModel(
         emoji: String,
         inputMode: MealInputMode,
         insulinUnits: Double,
-        carbsGrams: Int
+        carbsGrams: Int,
+        smallExample: String = "",
+        mediumExample: String = "",
+        largeExample: String = ""
     ) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return
@@ -51,7 +54,10 @@ class MealsViewModel(
             emoji = emoji.trim().ifEmpty { "🍽️" },
             inputMode = inputMode,
             insulinUnits = insulinUnits.coerceAtLeast(0.0),
-            carbsGrams = carbsGrams.coerceAtLeast(0)
+            carbsGrams = carbsGrams.coerceAtLeast(0),
+            smallExample = smallExample.trim(),
+            mediumExample = mediumExample.trim(),
+            largeExample = largeExample.trim()
         )
         viewModelScope.launch {
             mealPresetRepository.upsertMeal(meal)

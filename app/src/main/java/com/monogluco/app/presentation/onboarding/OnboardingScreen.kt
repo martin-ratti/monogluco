@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.onboarding
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,8 +17,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +37,10 @@ import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
+import com.monogluco.app.presentation.theme.RoseOutline
+import com.monogluco.app.presentation.theme.RosePrimary
+import com.monogluco.app.presentation.theme.RosePrimaryDark
+import com.monogluco.app.presentation.theme.SakuraContainer
 
 @Composable
 fun OnboardingScreen(
@@ -77,7 +84,15 @@ fun OnboardingScreen(
         else -> null
     }
 
-    Scaffold(modifier = modifier) { innerPadding ->
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = RosePrimary,
+        unfocusedBorderColor = RoseOutline
+    )
+
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -87,22 +102,25 @@ fun OnboardingScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "🐵 Configuración inicial",
-                style = MaterialTheme.typography.headlineSmall
+                text = "🐵 Bienvenida a MonoGluco",
+                style = MaterialTheme.typography.headlineSmall,
+                color = RosePrimaryDark
             )
 
             MonkeyAvatarCard(
                 mood = MonkeyMood.IDLE,
-                message = "¡Bienvenida a MonoGluco! Antes de arrancar, confirmemos tus valores de hoy. Como el médico suele ajustarlos seguido, vas a poder cambiarlos cuando quieras desde Ajustes.",
+                message = "¡Hola! Antes de empezar, confirmemos tus valores de hoy. Como suelen cambiar seguido, vas a poder editarlos en segundos desde Ajustes.",
                 isVoiceMuted = true,
-                onToggleMute = {}
+                onToggleMute = {},
+                showVoiceControl = false
             )
 
             // Rango de glucosa normal en sangre
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -127,6 +145,8 @@ fun OnboardingScreen(
                             label = { Text("Mínimo") },
                             suffix = { Text("mg/dL") },
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
@@ -136,6 +156,8 @@ fun OnboardingScreen(
                             label = { Text("Máximo") },
                             suffix = { Text("mg/dL") },
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
@@ -146,8 +168,9 @@ fun OnboardingScreen(
             // Parámetros de insulina
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -165,6 +188,8 @@ fun OnboardingScreen(
                         supportingText = { Text("El valor al que buscás llegar normalmente") },
                         suffix = { Text("mg/dL") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -176,6 +201,8 @@ fun OnboardingScreen(
                         supportingText = { Text("Factor de sensibilidad (ej: 35 mg/dL)") },
                         suffix = { Text("mg/dL") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -187,6 +214,8 @@ fun OnboardingScreen(
                         supportingText = { Text("Ratio de carbohidratos (ej: 15 g)") },
                         suffix = { Text("g carbos") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -200,7 +229,11 @@ fun OnboardingScreen(
                             FilterChip(
                                 selected = selectedPenStep == step,
                                 onClick = { selectedPenStep = step },
-                                label = { Text(step.label) }
+                                label = { Text(step.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SakuraContainer,
+                                    selectedLabelColor = RosePrimaryDark
+                                )
                             )
                         }
                     }
@@ -242,13 +275,13 @@ fun OnboardingScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text(
-                    text = "Guardar y empezar a usar MonoGluco",
+                    text = "Guardar y empezar",
                     style = MaterialTheme.typography.titleMedium
                 )
             }
 
             Text(
-                text = "Estos valores quedan guardados en tu teléfono y los podés actualizar en segundos desde Ajustes cada vez que cambie tu esquema médico.",
+                text = "Estos valores quedan guardados en tu teléfono y podés cambiarlos cuando quieras desde Ajustes.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

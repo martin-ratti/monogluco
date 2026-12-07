@@ -1,6 +1,9 @@
 package com.monogluco.app.presentation.meals
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,25 +14,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -46,7 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monogluco.app.domain.model.MealInputMode
 import com.monogluco.app.domain.model.MealPreset
+import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.usecase.UnitsFormatter
+import com.monogluco.app.presentation.theme.RosePrimary
+import com.monogluco.app.presentation.theme.RosePrimaryDark
+import com.monogluco.app.presentation.theme.SakuraContainer
 
 @Composable
 fun MealsScreen(
@@ -59,9 +73,12 @@ fun MealsScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showCreateDialog = true },
+                containerColor = RosePrimary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Agregar comida") }
             )
@@ -72,7 +89,7 @@ fun MealsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Text(
@@ -81,53 +98,81 @@ fun MealsScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Configurá tus platos habituales con sus unidades o gramos de carbohidratos para sumarlos en 1 toque.",
+                    text = "Configurá tus platos de siempre y sus referencias de porción Chica, Mediana y Grande para elegir en 1 toque.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             items(state.meals, key = { it.id }) { meal ->
                 val effective = meal.effectiveUnits(state.parameters.carbRatioGramsPerUnit)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(text = meal.emoji, fontSize = 30.sp)
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = meal.name,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            val detail = when (meal.inputMode) {
-                                MealInputMode.DIRECT_UNITS ->
-                                    "Porción normal: +${UnitsFormatter.format(effective)} U (fijo)"
-                                MealInputMode.CARBS_GRAMS ->
-                                    "${meal.carbsGrams} g de carbos ≈ +${UnitsFormatter.format(effective)} U (ratio 1:${state.parameters.carbRatioGramsPerUnit})"
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(SakuraContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = meal.emoji, fontSize = 24.sp)
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = meal.name,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                val detail = when (meal.inputMode) {
+                                    MealInputMode.DIRECT_UNITS ->
+                                        "Mediana: +${UnitsFormatter.format(effective)} U (fijo)"
+                                    MealInputMode.CARBS_GRAMS ->
+                                        "${meal.carbsGrams} g carbos ≈ +${UnitsFormatter.format(effective)} U (1:${state.parameters.carbRatioGramsPerUnit})"
+                                }
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = RosePrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            IconButton(onClick = { editingMeal = meal }) {
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Editar comida",
+                                    tint = RosePrimaryDark
+                                )
+                            }
+                            IconButton(onClick = { viewModel.deleteMeal(meal.id) }) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = "Eliminar comida",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                text = detail,
+                                text = "Chica: ${meal.exampleFor(PortionSize.SMALL)} · Mediana: ${meal.exampleFor(PortionSize.MEDIUM)} · Grande: ${meal.exampleFor(PortionSize.LARGE)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { editingMeal = meal }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Editar comida")
-                        }
-                        IconButton(onClick = { viewModel.deleteMeal(meal.id) }) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Eliminar comida",
-                                tint = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
                     }
@@ -144,14 +189,17 @@ fun MealsScreen(
                 showCreateDialog = false
                 editingMeal = null
             },
-            onSave = { name, emoji, mode, units, carbs ->
+            onSave = { name, emoji, mode, units, carbs, smallEx, medEx, largeEx ->
                 viewModel.saveMeal(
                     existingId = editingMeal?.id,
                     name = name,
                     emoji = emoji,
                     inputMode = mode,
                     insulinUnits = units,
-                    carbsGrams = carbs
+                    carbsGrams = carbs,
+                    smallExample = smallEx,
+                    mediumExample = medEx,
+                    largeExample = largeEx
                 )
                 showCreateDialog = false
                 editingMeal = null
@@ -166,20 +214,29 @@ private fun MealEditorDialog(
     initialMeal: MealPreset?,
     carbRatio: Int,
     onDismiss: () -> Unit,
-    onSave: (String, String, MealInputMode, Double, Int) -> Unit
+    onSave: (String, String, MealInputMode, Double, Int, String, String, String) -> Unit
 ) {
     val emojiOptions = listOf("🍝", "🥔", "🍕", "🍽️", "🥐", "🍎", "🍔", "🥪", "🍣", "🍰", "🥗", "🍨")
 
     var name by remember(initialMeal) { mutableStateOf(initialMeal?.name ?: "") }
     var emoji by remember(initialMeal) { mutableStateOf(initialMeal?.emoji ?: "🍽️") }
     var inputMode by remember(initialMeal) {
-        mutableStateOf(initialMeal?.inputMode ?: MealInputMode.DIRECT_UNITS)
+        mutableStateOf(initialMeal?.inputMode ?: MealInputMode.CARBS_GRAMS)
     }
     var unitsText by remember(initialMeal) {
         mutableStateOf(initialMeal?.let { UnitsFormatter.format(it.insulinUnits) } ?: "2")
     }
     var carbsText by remember(initialMeal) {
         mutableStateOf(initialMeal?.carbsGrams?.takeIf { it > 0 }?.toString() ?: "30")
+    }
+    var smallExample by remember(initialMeal) {
+        mutableStateOf(initialMeal?.exampleFor(PortionSize.SMALL) ?: "")
+    }
+    var mediumExample by remember(initialMeal) {
+        mutableStateOf(initialMeal?.exampleFor(PortionSize.MEDIUM) ?: "")
+    }
+    var largeExample by remember(initialMeal) {
+        mutableStateOf(initialMeal?.exampleFor(PortionSize.LARGE) ?: "")
     }
 
     val previewUnits = when (inputMode) {
@@ -196,7 +253,10 @@ private fun MealEditorDialog(
             Text(if (initialMeal == null) "Nueva comida frecuente" else "Editar comida")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("Elegí un ícono:", style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -206,7 +266,10 @@ private fun MealEditorDialog(
                         FilterChip(
                             selected = emoji == option,
                             onClick = { emoji = option },
-                            label = { Text(option, fontSize = 18.sp) }
+                            label = { Text(option, fontSize = 18.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SakuraContainer
+                            )
                         )
                     }
                 }
@@ -226,7 +289,11 @@ private fun MealEditorDialog(
                         FilterChip(
                             selected = inputMode == mode,
                             onClick = { inputMode = mode },
-                            label = { Text(mode.label) }
+                            label = { Text(mode.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SakuraContainer,
+                                selectedLabelColor = RosePrimaryDark
+                            )
                         )
                     }
                 }
@@ -235,7 +302,7 @@ private fun MealEditorDialog(
                     OutlinedTextField(
                         value = unitsText,
                         onValueChange = { unitsText = it },
-                        label = { Text("Unidades que suma una porción normal") },
+                        label = { Text("Unidades de una porción mediana") },
                         suffix = { Text("U") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -245,7 +312,7 @@ private fun MealEditorDialog(
                     OutlinedTextField(
                         value = carbsText,
                         onValueChange = { carbsText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Gramos de carbohidratos") },
+                        label = { Text("Gramos de carbos (porción mediana)") },
                         suffix = { Text("g") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -254,10 +321,39 @@ private fun MealEditorDialog(
                     Text(
                         text = "Con tu ratio actual (1 U cada $carbRatio g) equivale a +${UnitsFormatter.format(previewUnits)} U",
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
+                        fontWeight = FontWeight.SemiBold,
+                        color = RosePrimary
                     )
                 }
+
+                Text(
+                    text = "Ejemplos de tamaño (opcional):",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                OutlinedTextField(
+                    value = smallExample,
+                    onValueChange = { smallExample = it },
+                    label = { Text("Qué sería Chica") },
+                    placeholder = { Text("Ej: medio plato") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = mediumExample,
+                    onValueChange = { mediumExample = it },
+                    label = { Text("Qué sería Mediana") },
+                    placeholder = { Text("Ej: 1 plato normal") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = largeExample,
+                    onValueChange = { largeExample = it },
+                    label = { Text("Qué sería Grande") },
+                    placeholder = { Text("Ej: plato bien lleno o repetís") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -265,7 +361,16 @@ private fun MealEditorDialog(
                 onClick = {
                     val parsedUnits = unitsText.replace(',', '.').toDoubleOrNull() ?: 0.0
                     val parsedCarbs = carbsText.toIntOrNull() ?: 0
-                    onSave(name, emoji, inputMode, parsedUnits, parsedCarbs)
+                    onSave(
+                        name,
+                        emoji,
+                        inputMode,
+                        parsedUnits,
+                        parsedCarbs,
+                        smallExample,
+                        mediumExample,
+                        largeExample
+                    )
                 },
                 enabled = name.isNotBlank()
             ) {

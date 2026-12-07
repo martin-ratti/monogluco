@@ -123,6 +123,39 @@ class CalculatorViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `selecting quick extra option adds carbs-based units to suggested bolus`() = runTest {
+        val settingsRepo = FakeSettingsRepository()
+        val mealsRepo = FakeMealPresetRepository()
+        val historyRepo = FakeDoseHistoryRepository()
+
+        val viewModel = CalculatorViewModel(
+            settingsRepository = settingsRepo,
+            mealPresetRepository = mealsRepo,
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            clockMillis = { 1_765_100_000_000L },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        // En rango (120 mg/dL) + Postre o vaso dulce (30g / ratio 15g = 2 U)
+        viewModel.onGlucoseChanged("120")
+        viewModel.onSelectQuickExtra(QuickExtraOption.SWEET_OR_DRINK)
+        advanceUntilIdle()
+
+        val suggested = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
+        assertEquals(2.0, suggested.suggestedUnits, 0.001)
+        assertEquals(2.0, viewModel.uiState.value.totalExtraUnits, 0.001)
+
+        collectJob.cancel()
+    }
 }
 
 internal class FakeSettingsRepository(

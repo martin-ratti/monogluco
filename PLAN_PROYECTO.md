@@ -58,8 +58,7 @@ app/src/main/java/com/monogluco/app/
 2. **Corrección por glucemia:**
    - Si `normalRangeMinMgDl <= glucemia <= normalRangeMaxMgDl` → `corrección = 0 U` (dentro del rango normal).
    - Si `glucemia > normalRangeMaxMgDl` y `glucemia > targetGlucoseMgDl` → `corrección = (glucemia - targetGlucoseMgDl) / sensitivityFactor`.
-3. **Comidas seleccionadas:**
-   - Cada comida configurada en gramos calcula `gramos / carbRatioGramsPerUnit` (por lo que al cambiar el ratio en Ajustes, todas las comidas se actualizan solas), multiplicado por el tamaño de porción (`Chica 0.75x`, `Normal 1.0x`, `Abundante 1.35x`). También se admiten comidas con unidades fijas y un extra manual de a `0.5 U`.
+- **Cálculo de comidas:** Cada comida configurada en gramos calcula `gramos / carbRatioGramsPerUnit` (por lo que al cambiar el ratio en Ajustes, todas las comidas se actualizan solas), multiplicado por el tamaño de porción (`Chica 0.75x`, `Mediana 1.0x`, `Grande 1.35x`) acompañado siempre de un mini-ejemplo cotidiano por plato. Además incluye un selector opcional claro de acompañamientos/postres fuera de la lista (*Poquito*, *Postre o vaso dulce*, *Postre grande*) y ajuste fino opcional.
 4. **Ajustes finales:**
    - Se descuenta la **insulina activa (IOB)** de dosis registradas en las últimas `activeInsulinDurationHours` (decaimiento lineal).
    - Si está activo el switch de **actividad física**, se aplica la reducción porcentual configurada (default `-20%`).

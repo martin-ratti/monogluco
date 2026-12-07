@@ -2,10 +2,10 @@ package com.monogluco.app.presentation.calculator
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,15 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
@@ -32,14 +36,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -52,26 +54,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monogluco.app.domain.model.BolusCalculationResult
+import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.PortionSize
+import com.monogluco.app.domain.model.SelectedMeal
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
+import com.monogluco.app.presentation.theme.BlushSurfaceVariant
 import com.monogluco.app.presentation.theme.DangerRed
 import com.monogluco.app.presentation.theme.DangerRedContainer
-import com.monogluco.app.presentation.theme.DoseBlue
-import com.monogluco.app.presentation.theme.DoseBlueContainer
+import com.monogluco.app.presentation.theme.DoseRose
+import com.monogluco.app.presentation.theme.RoseOutline
+import com.monogluco.app.presentation.theme.RosePrimary
+import com.monogluco.app.presentation.theme.RosePrimaryDark
+import com.monogluco.app.presentation.theme.RoseTextPrimary
+import com.monogluco.app.presentation.theme.RoseTextSecondary
 import com.monogluco.app.presentation.theme.SafeGreen
 import com.monogluco.app.presentation.theme.SafeGreenContainer
+import com.monogluco.app.presentation.theme.SakuraContainer
 import com.monogluco.app.presentation.theme.WarningAmber
 import com.monogluco.app.presentation.theme.WarningAmberContainer
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalculatorScreen(
     viewModel: CalculatorViewModel,
@@ -90,6 +103,7 @@ fun CalculatorScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
@@ -97,10 +111,10 @@ fun CalculatorScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Check diario rápido de insulina lenta (basal)
+            // Check diario compacto de insulina lenta (basal)
             BasalDailyCard(
                 isAppliedToday = state.isBasalAppliedToday,
                 appliedTimeLabel = state.lastBasalTimeLabel,
@@ -115,7 +129,7 @@ fun CalculatorScreen(
                 )
             }
 
-            // Avatar interactivo del monito
+            // Hero del monito interactivo
             MonkeyAvatarCard(
                 mood = state.calculation.mood,
                 message = state.calculation.monkeyMessage,
@@ -123,220 +137,663 @@ fun CalculatorScreen(
                 onToggleMute = viewModel::onToggleVoiceMute
             )
 
-            // Ingreso de glucemia actual
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "¿En cuánto estás ahora?",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = state.glucoseInput,
-                        onValueChange = viewModel::onGlucoseChanged,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Ej: 250") },
-                        suffix = { Text("mg/dL", fontWeight = FontWeight.SemiBold) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.headlineSmall,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        trailingIcon = {
-                            if (state.glucoseInput.isNotEmpty()) {
-                                IconButton(onClick = viewModel::onClearGlucose) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Limpiar valor")
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Rango normal: ${state.parameters.normalRangeMinMgDl}–${state.parameters.normalRangeMaxMgDl} mg/dL · Objetivo: ${state.parameters.targetGlucoseMgDl} · 1 U = -${state.parameters.sensitivityFactorMgDlPerUnit} mg/dL o ${state.parameters.carbRatioGramsPerUnit} g",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            // PASO 1: Glucemia actual
+            GlucoseInputStepCard(
+                glucoseInput = state.glucoseInput,
+                normalMin = state.parameters.normalRangeMinMgDl,
+                normalMax = state.parameters.normalRangeMaxMgDl,
+                target = state.parameters.targetGlucoseMgDl,
+                isf = state.parameters.sensitivityFactorMgDlPerUnit,
+                carbRatio = state.parameters.carbRatioGramsPerUnit,
+                onGlucoseChanged = viewModel::onGlucoseChanged,
+                onClear = viewModel::onClearGlucose
+            )
 
-            // Selector rápido de comidas frecuentes
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "¿Vas a comer algo?",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "Tocá tus comidas frecuentes para sumarlas sin hacer cuentas",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+            // PASO 2: Comidas frecuentes en grilla + Porciones con ejemplos + Extras claros
+            MealsStepCard(
+                availableMeals = state.availableMeals,
+                selectedMeals = state.selectedMeals,
+                carbRatio = state.parameters.carbRatioGramsPerUnit,
+                selectedQuickExtra = state.selectedQuickExtra,
+                manualExtraUnits = state.manualExtraUnits,
+                totalExtraUnits = state.totalExtraUnits,
+                isExtraExpanded = state.isExtraSectionExpanded,
+                onToggleMeal = viewModel::onToggleMeal,
+                onPortionChanged = viewModel::onMealPortionChanged,
+                onToggleExtraSection = viewModel::onToggleExtraSection,
+                onSelectQuickExtra = viewModel::onSelectQuickExtra,
+                onAdjustManualExtra = viewModel::onAdjustManualExtraUnits
+            )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.availableMeals.forEach { meal ->
-                            val isSelected = state.selectedMeals.any { it.preset.id == meal.id }
-                            val mealUnits = meal.effectiveUnits(state.parameters.carbRatioGramsPerUnit)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { viewModel.onToggleMeal(meal) },
-                                label = {
-                                    Text("${meal.emoji} ${meal.name} (+${UnitsFormatter.format(mealUnits)} U)")
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            )
-                        }
-                    }
+            // PASO 3: Actividad física opcional
+            ExerciseToggleCard(
+                isChecked = state.isExercisePlanned,
+                reductionPercent = state.parameters.exerciseReductionPercent,
+                onCheckedChange = viewModel::onToggleExercise
+            )
 
-                    // Selector de tamaño de porción para cada comida seleccionada
-                    AnimatedVisibility(visible = state.selectedMeals.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            HorizontalDivider()
-                            Text(
-                                text = "Tamaño de la porción:",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            state.selectedMeals.forEach { selected ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = "${selected.preset.emoji} ${selected.preset.name} (+${
-                                            UnitsFormatter.format(
-                                                selected.unitsFor(state.parameters.carbRatioGramsPerUnit)
-                                            )
-                                        } U)",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        PortionSize.entries.forEach { size ->
-                                            FilterChip(
-                                                selected = selected.portionSize == size,
-                                                onClick = {
-                                                    viewModel.onMealPortionChanged(selected.preset.id, size)
-                                                },
-                                                label = { Text(size.label) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Extra manual rápido (por ej. un postre fuera de lista)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Extra manual de comida",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Por si sumás un postre o algo fuera de la lista",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { viewModel.onAdjustManualExtraUnits(-0.5) },
-                                enabled = state.manualExtraUnits > 0.0
-                            ) {
-                                Icon(Icons.Default.Remove, contentDescription = "Restar 0.5 unidades")
-                            }
-                            Text(
-                                text = "+${UnitsFormatter.format(state.manualExtraUnits)} U",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.width(62.dp),
-                                textAlign = TextAlign.Center
-                            )
-                            IconButton(onClick = { viewModel.onAdjustManualExtraUnits(0.5) }) {
-                                Icon(Icons.Default.Add, contentDescription = "Sumar 0.5 unidades")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Switch de actividad física
-            OutlinedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsWalk,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Después voy a caminar / entrenar",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Reduce la dosis un ${state.parameters.exerciseReductionPercent}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = state.isExercisePlanned,
-                        onCheckedChange = viewModel::onToggleExercise
-                    )
-                }
-            }
-
-            // Tarjeta de Resultado + Desglose
+            // Tarjeta Hero de Resultado + Desglose
             ResultSummaryCard(
                 result = state.calculation,
                 normalRangeMinMgDl = state.parameters.normalRangeMinMgDl,
                 onRegisterDose = viewModel::onRegisterDose
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun StepNumberBadge(number: String) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(SakuraContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = number,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = RosePrimary
+        )
+    }
+}
+
+@Composable
+private fun GlucoseInputStepCard(
+    glucoseInput: String,
+    normalMin: Int,
+    normalMax: Int,
+    target: Int,
+    isf: Int,
+    carbRatio: Int,
+    onGlucoseChanged: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    val numeric = glucoseInput.toIntOrNull()
+    val statusPill: Pair<String, Pair<Color, Color>>? = when {
+        numeric == null -> null
+        numeric < 20 || numeric > 600 -> "Revisar" to (WarningAmberContainer to WarningAmber)
+        numeric < normalMin -> "Baja" to (DangerRedContainer to DangerRed)
+        numeric <= normalMax -> "En tu rango" to (SafeGreenContainer to SafeGreen)
+        else -> "Arriba del rango" to (SakuraContainer to RosePrimaryDark)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StepNumberBadge("1")
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "¿En cuánto estás ahora?",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                if (statusPill != null) {
+                    val (label, colors) = statusPill
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.first
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.second,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = glucoseInput,
+                onValueChange = onGlucoseChanged,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        text = "Ej: 220",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                },
+                suffix = {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = SakuraContainer
+                    ) {
+                        Text(
+                            text = "mg/dL",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = RosePrimaryDark,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                trailingIcon = {
+                    if (glucoseInput.isNotEmpty()) {
+                        IconButton(onClick = onClear) {
+                            Icon(Icons.Default.Clear, contentDescription = "Limpiar valor")
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RosePrimary,
+                    unfocusedBorderColor = RoseOutline
+                )
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MiniInfoChip("Rango $normalMin–$normalMax", Modifier.weight(1f))
+                MiniInfoChip("Meta $target", Modifier.weight(0.8f))
+                MiniInfoChip("1 U = -$isf / ${carbRatio}g", Modifier.weight(1.1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniInfoChip(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun MealsStepCard(
+    availableMeals: List<MealPreset>,
+    selectedMeals: List<SelectedMeal>,
+    carbRatio: Int,
+    selectedQuickExtra: QuickExtraOption,
+    manualExtraUnits: Double,
+    totalExtraUnits: Double,
+    isExtraExpanded: Boolean,
+    onToggleMeal: (MealPreset) -> Unit,
+    onPortionChanged: (String, PortionSize) -> Unit,
+    onToggleExtraSection: () -> Unit,
+    onSelectQuickExtra: (QuickExtraOption) -> Unit,
+    onAdjustManualExtra: (Double) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StepNumberBadge("2")
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "¿Vas a comer algo?",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Tocá lo que vas a comer (podés elegir más de uno)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Grilla de 2 columnas con tarjetas táctiles de comidas
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                availableMeals.chunked(2).forEach { rowMeals ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowMeals.forEach { meal ->
+                            val isSelected = selectedMeals.any { it.preset.id == meal.id }
+                            val baseUnits = meal.effectiveUnits(carbRatio)
+                            MealTileCard(
+                                meal = meal,
+                                baseUnits = baseUnits,
+                                isSelected = isSelected,
+                                onClick = { onToggleMeal(meal) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowMeals.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // Selector visual de porciones (Chica / Mediana / Grande) con mini-ejemplos reales
+            AnimatedVisibility(visible = selectedMeals.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    selectedMeals.forEach { selected ->
+                        PortionPickerBox(
+                            selected = selected,
+                            carbRatio = carbRatio,
+                            onPortionChanged = { size -> onPortionChanged(selected.preset.id, size) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Desplegable claro para sumar pan, postre o bebida fuera de la lista
+            val hasAnyExtra = totalExtraUnits > 0.01
+            Surface(
+                onClick = onToggleExtraSection,
+                shape = RoundedCornerShape(16.dp),
+                color = if (hasAnyExtra) SakuraContainer else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hasAnyExtra) RosePrimary.copy(alpha = 0.5f) else RoseOutline.copy(alpha = 0.7f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hasAnyExtra) {
+                                "Extra sumado (+${UnitsFormatter.format(totalExtraUnits)} U)"
+                            } else {
+                                "¿Sumás pan, postre o algo fuera de la lista?"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (hasAnyExtra) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (hasAnyExtra && selectedQuickExtra != QuickExtraOption.NONE) {
+                                "${selectedQuickExtra.emoji} ${selectedQuickExtra.title} · Tocá para cambiar"
+                            } else {
+                                "Opcional · Ej: una rodaja de pan, flan, torta o gaseosa"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = if (isExtraExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = "Mostrar opciones extra",
+                        tint = RosePrimary
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = isExtraExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickExtraOption.entries.forEach { option ->
+                        val isSelected = selectedQuickExtra == option
+                        val optionUnits = option.unitsFor(carbRatio)
+                        Surface(
+                            onClick = { onSelectQuickExtra(option) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) SakuraContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) RosePrimary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(text = option.emoji, fontSize = 22.sp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = option.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSelected) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = option.example,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (option != QuickExtraOption.NONE) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = if (isSelected) RosePrimary else BlushSurfaceVariant
+                                    ) {
+                                        Text(
+                                            text = "+${UnitsFormatter.format(optionUnits)} U",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isSelected) Color.White else RosePrimaryDark,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Ajuste fino opcional para quien quiera retocar 0.5 U exactas
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ajuste fino (opcional)",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    text = "Solo si sabés cuántas unidades exactas sumar",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onAdjustManualExtra(-0.5) },
+                                    enabled = manualExtraUnits > 0.0
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Restar 0.5 unidades")
+                                }
+                                Text(
+                                    text = "+${UnitsFormatter.format(manualExtraUnits)} U",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = RosePrimaryDark,
+                                    modifier = Modifier.width(54.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                                IconButton(onClick = { onAdjustManualExtra(0.5) }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Sumar 0.5 unidades")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MealTileCard(
+    meal: MealPreset,
+    baseUnits: Double,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isSelected) SakuraContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(
+            width = if (isSelected) 1.6.dp else 1.dp,
+            color = if (isSelected) RosePrimary else Color.Transparent
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.9f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = meal.emoji, fontSize = 20.sp)
+            }
+            Spacer(modifier = Modifier.width(9.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = meal.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (isSelected) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "+${UnitsFormatter.format(baseUnits)} U · Mediana",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) RosePrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(RosePrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Seleccionada",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortionPickerBox(
+    selected: SelectedMeal,
+    carbRatio: Int,
+    onPortionChanged: (PortionSize) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = SakuraContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, RoseOutline)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${selected.preset.emoji} ¿Qué tamaño de ${selected.preset.name.lowercase()}?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = RosePrimaryDark
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = RosePrimary
+                ) {
+                    Text(
+                        text = "+${UnitsFormatter.format(selected.unitsFor(carbRatio))} U",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PortionSize.entries.forEach { size ->
+                    val isChosen = selected.portionSize == size
+                    val sizeUnits = selected.preset.effectiveUnits(carbRatio) * size.multiplier
+                    val exampleText = selected.preset.exampleFor(size)
+
+                    Surface(
+                        onClick = { onPortionChanged(size) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isChosen) Color.White else Color.White.copy(alpha = 0.55f),
+                        border = BorderStroke(
+                            width = if (isChosen) 1.8.dp else 1.dp,
+                            color = if (isChosen) RosePrimary else RoseOutline.copy(alpha = 0.7f)
+                        ),
+                        shadowElevation = if (isChosen) 2.dp else 0.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = size.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isChosen) RosePrimary else RoseTextPrimary
+                            )
+                            Text(
+                                text = "+${UnitsFormatter.format(sizeUnits)} U",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isChosen) RosePrimaryDark else RoseTextSecondary
+                            )
+                            Text(
+                                text = exampleText,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                                color = RoseTextSecondary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExerciseToggleCard(
+    isChecked: Boolean,
+    reductionPercent: Int,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (isChecked) SakuraContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isChecked) RosePrimary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (isChecked) Color.White else SakuraContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
+                        contentDescription = null,
+                        tint = RosePrimary
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Después voy a caminar / entrenar",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Reduce la dosis un $reductionPercent% para cuidar que no baje de más",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = isChecked,
+                onCheckedChange = onCheckedChange
+            )
         }
     }
 }
@@ -349,48 +806,45 @@ private fun BasalDailyCard(
 ) {
     Surface(
         onClick = onToggle,
-        shape = RoundedCornerShape(16.dp),
-        color = if (isAppliedToday) SafeGreenContainer else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isAppliedToday) SafeGreenContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isAppliedToday) SafeGreen.copy(alpha = 0.4f) else Color.Transparent
+            color = if (isAppliedToday) SafeGreen.copy(alpha = 0.4f) else RoseOutline
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(
-                    imageVector = if (isAppliedToday) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (isAppliedToday) SafeGreen else MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = if (isAppliedToday) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (isAppliedToday) SafeGreen else RosePrimary
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isAppliedToday) {
+                        "Insulina lenta (basal) de hoy aplicada"
+                    } else {
+                        "¿Ya te pusiste la lenta (basal) hoy?"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isAppliedToday) SafeGreen else MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = if (isAppliedToday) {
-                            "Insulina lenta (basal) de hoy aplicada"
-                        } else {
-                            "¿Ya te pusiste la lenta (basal) hoy?"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isAppliedToday) SafeGreen else MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (isAppliedToday && appliedTimeLabel != null) {
-                            "Registrada a las $appliedTimeLabel hs (tocá para desmarcar)"
-                        } else {
-                            "Tocá acá para marcarla y no dudar después"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = if (isAppliedToday && appliedTimeLabel != null) {
+                        "Registrada a las $appliedTimeLabel hs · Tocá para desmarcar"
+                    } else {
+                        "Tocá acá para marcarla y no dudar después"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -402,7 +856,7 @@ private fun ActiveInsulinBanner(
     windowHours: Double
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = WarningAmberContainer,
         border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f))
     ) {
@@ -425,7 +879,7 @@ private fun ActiveInsulinBanner(
                     color = WarningAmber
                 )
                 Text(
-                    text = "Todavía tenés dosis haciendo efecto (ventana de ${UnitsFormatter.format(windowHours)} hs). Se descuenta sola para evitar bajones.",
+                    text = "Todavía tenés dosis haciendo efecto (ventana de ${UnitsFormatter.format(windowHours)} hs). Se descuenta sola.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF5A3700)
                 )
@@ -442,23 +896,33 @@ private fun ResultSummaryCard(
 ) {
     when (result) {
         BolusCalculationResult.WaitingInput -> {
-            OutlinedCard(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, RoseOutline)
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.HealthAndSafety,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(SakuraContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = null,
+                            tint = RosePrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Ingresá tu glucemia arriba para ver la dosis sugerida y el desglose completo.",
+                        text = "Escribí tu glucemia arriba para ver la dosis sugerida y el desglose paso a paso.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -469,8 +933,9 @@ private fun ResultSummaryCard(
         is BolusCalculationResult.InvalidInput -> {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = WarningAmberContainer)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = WarningAmberContainer),
+                border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f))
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -502,8 +967,9 @@ private fun ResultSummaryCard(
         is BolusCalculationResult.HypoglycemiaAlert -> {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = DangerRedContainer)
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = DangerRedContainer),
+                border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.4f))
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -524,35 +990,40 @@ private fun ResultSummaryCard(
                     Text(
                         text = "No te apliques insulina con ${result.glucoseMgDl} mg/dL (está debajo de tu mínimo normal de $normalRangeMinMgDl mg/dL). Consumí 15 g de azúcar rápida (jugo, caramelos o agua con azúcar) y volvé a medirte en 15 minutos.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF6B1010)
+                        color = Color(0xFF7F1D1D)
                     )
                 }
             }
         }
 
         is BolusCalculationResult.SuggestedDose -> {
-            val cardColor = when {
-                result.exceedsMaxSafeDose -> DangerRedContainer
-                result.suggestedUnits <= 0.0 -> SafeGreenContainer
-                result.hasActiveInsulinWarning -> WarningAmberContainer
-                else -> DoseBlueContainer
+            val gradient = when {
+                result.exceedsMaxSafeDose -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF1F1))
+                result.suggestedUnits <= 0.0 -> listOf(Color(0xFFD6F9E8), Color(0xFFF0FDF6))
+                result.hasActiveInsulinWarning -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8))
+                else -> listOf(Color(0xFFFFD6E7), Color(0xFFFFF1F7))
             }
             val accentColor = when {
                 result.exceedsMaxSafeDose -> DangerRed
                 result.suggestedUnits <= 0.0 -> SafeGreen
                 result.hasActiveInsulinWarning -> WarningAmber
-                else -> DoseBlue
+                else -> DoseRose
             }
 
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = cardColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                shape = RoundedCornerShape(26.dp),
+                border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.3f)),
+                shadowElevation = 3.dp
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(colors = gradient))
+                        .padding(18.dp)
+                ) {
                     Text(
-                        text = "Dosis sugerida",
+                        text = "Tu dosis sugerida",
                         style = MaterialTheme.typography.labelLarge,
                         color = accentColor
                     )
@@ -570,52 +1041,61 @@ private fun ResultSummaryCard(
                             text = "${UnitsFormatter.unitWord(result.suggestedUnits)} de insulina",
                             style = MaterialTheme.typography.titleMedium,
                             color = accentColor,
-                            modifier = Modifier.padding(bottom = 5.dp)
+                            modifier = Modifier.padding(bottom = 6.dp)
                         )
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
-                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Desglose transparente
-                    Text(
-                        text = "Desglose del cálculo",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFF231A12)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    BreakdownRow(
-                        label = "Corrección (glucemia ${result.glucoseMgDl})",
-                        value = signedUnits(result.rawCorrectionUnits)
-                    )
-                    if (result.rawMealUnits > 0.0) {
-                        BreakdownRow(
-                            label = "Comidas elegidas",
-                            value = "+${UnitsFormatter.format(result.rawMealUnits)} U"
-                        )
+                    // Desglose limpio en tarjeta blanca interna
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.9f)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "Detalle de la cuenta",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = RoseTextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            BreakdownRow(
+                                label = "Por glucemia (${result.glucoseMgDl} mg/dL)",
+                                value = signedUnits(result.rawCorrectionUnits)
+                            )
+                            if (result.rawMealUnits > 0.0) {
+                                BreakdownRow(
+                                    label = "Por comidas y extras",
+                                    value = "+${UnitsFormatter.format(result.rawMealUnits)} U"
+                                )
+                            }
+                            if (result.activeInsulinSubtractedUnits > 0.0) {
+                                BreakdownRow(
+                                    label = "Insulina activa descontada",
+                                    value = "-${UnitsFormatter.format(result.activeInsulinSubtractedUnits)} U"
+                                )
+                            }
+                            if (result.exerciseDiscountUnits > 0.0) {
+                                BreakdownRow(
+                                    label = "Descuento por actividad física",
+                                    value = "-${UnitsFormatter.format(result.exerciseDiscountUnits)} U"
+                                )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                color = RoseOutline.copy(alpha = 0.6f)
+                            )
+                            BreakdownRow(
+                                label = "Exacto antes de redondear",
+                                value = "${UnitsFormatter.format(result.unroundedTotalUnits)} U"
+                            )
+                        }
                     }
-                    if (result.activeInsulinSubtractedUnits > 0.0) {
-                        BreakdownRow(
-                            label = "Insulina activa descontada",
-                            value = "-${UnitsFormatter.format(result.activeInsulinSubtractedUnits)} U"
-                        )
-                    }
-                    if (result.exerciseDiscountUnits > 0.0) {
-                        BreakdownRow(
-                            label = "Descuento por actividad física",
-                            value = "-${UnitsFormatter.format(result.exerciseDiscountUnits)} U"
-                        )
-                    }
-                    BreakdownRow(
-                        label = "Cálculo exacto antes de redondear",
-                        value = "${UnitsFormatter.format(result.unroundedTotalUnits)} U"
-                    )
 
                     if (result.exceedsMaxSafeDose) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = DangerRed.copy(alpha = 0.14f)
                         ) {
                             Row(
@@ -625,9 +1105,9 @@ private fun ResultSummaryCard(
                                 Icon(Icons.Default.Warning, contentDescription = null, tint = DangerRed)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Esta dosis supera tu tope máximo seguro configurado. Verificá glucemia y comidas antes de inyectar.",
+                                    text = "Esta dosis supera tu tope máximo configurado. Chequeá glucemia y comidas antes de aplicar.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF6B1010)
+                                    color = Color(0xFF7F1D1D)
                                 )
                             }
                         }
@@ -636,8 +1116,10 @@ private fun ResultSummaryCard(
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = onRegisterDose,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accentColor)
                     ) {
                         Text(
@@ -645,7 +1127,8 @@ private fun ResultSummaryCard(
                                 "Registrar aplicación (${UnitsFormatter.format(result.suggestedUnits)} U)"
                             } else {
                                 "Guardar control en el historial"
-                            }
+                            },
+                            style = MaterialTheme.typography.titleMedium
                         )
                     }
                 }
@@ -665,13 +1148,13 @@ private fun BreakdownRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF473A2F)
+            color = RoseTextSecondary
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF231A12)
+            fontWeight = FontWeight.Bold,
+            color = RoseTextPrimary
         )
     }
 }

@@ -31,7 +31,10 @@ data class MealPresetDto(
     val emoji: String,
     val inputMode: String = MealInputMode.CARBS_GRAMS.name,
     val insulinUnits: Double = 0.0,
-    val carbsGrams: Int = 0
+    val carbsGrams: Int = 0,
+    val smallExample: String = "",
+    val mediumExample: String = "",
+    val largeExample: String = ""
 )
 
 @Serializable
@@ -82,7 +85,10 @@ fun MealPresetDto.toDomain(): MealPreset = MealPreset(
     emoji = emoji,
     inputMode = runCatching { MealInputMode.valueOf(inputMode) }.getOrDefault(MealInputMode.CARBS_GRAMS),
     insulinUnits = insulinUnits,
-    carbsGrams = carbsGrams
+    carbsGrams = carbsGrams,
+    smallExample = smallExample,
+    mediumExample = mediumExample,
+    largeExample = largeExample
 )
 
 fun MealPreset.toDto(): MealPresetDto = MealPresetDto(
@@ -91,7 +97,10 @@ fun MealPreset.toDto(): MealPresetDto = MealPresetDto(
     emoji = emoji,
     inputMode = inputMode.name,
     insulinUnits = insulinUnits,
-    carbsGrams = carbsGrams
+    carbsGrams = carbsGrams,
+    smallExample = smallExample,
+    mediumExample = mediumExample,
+    largeExample = largeExample
 )
 
 fun DoseRecordDto.toDomain(): DoseRecord = DoseRecord(
