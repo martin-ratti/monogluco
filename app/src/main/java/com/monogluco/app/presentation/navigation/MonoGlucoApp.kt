@@ -1,6 +1,7 @@
 package com.monogluco.app.presentation.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,12 +10,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,6 +44,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.monogluco.app.di.AppContainer
+import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.presentation.calculator.CalculatorScreen
 import com.monogluco.app.presentation.calculator.CalculatorViewModel
 import com.monogluco.app.presentation.history.HistoryScreen
@@ -49,8 +54,7 @@ import com.monogluco.app.presentation.meals.MealsViewModel
 import com.monogluco.app.presentation.onboarding.OnboardingScreen
 import com.monogluco.app.presentation.settings.SettingsScreen
 import com.monogluco.app.presentation.settings.SettingsViewModel
-import com.monogluco.app.presentation.theme.RosePrimary
-import com.monogluco.app.presentation.theme.SakuraContainer
+import com.monogluco.app.presentation.theme.MonoGlucoTheme
 
 private enum class MonoGlucoDestination(
     val route: String,
@@ -75,26 +79,35 @@ fun MonoGlucoApp(container: AppContainer) {
     )
 
     val loadedParams by settingsViewModel.loadedParameters.collectAsStateWithLifecycle()
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (loadedParams?.themeMode ?: AppThemeMode.SYSTEM) {
+        AppThemeMode.SYSTEM -> systemDark
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
 
-    when (val currentParams = loadedParams) {
-        null -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            )
-        }
+    MonoGlucoTheme(darkTheme = isDark) {
+        when (val currentParams = loadedParams) {
+            null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                )
+            }
 
-        else -> if (!currentParams.hasCompletedOnboarding) {
-            OnboardingScreen(
-                initialParameters = currentParams,
-                onComplete = settingsViewModel::completeOnboarding
-            )
-        } else {
-            MonoGlucoMainScaffold(
-                container = container,
-                settingsViewModel = settingsViewModel
-            )
+            else -> if (!currentParams.hasCompletedOnboarding) {
+                OnboardingScreen(
+                    initialParameters = currentParams,
+                    onComplete = settingsViewModel::completeOnboarding
+                )
+            } else {
+                MonoGlucoMainScaffold(
+                    container = container,
+                    settingsViewModel = settingsViewModel,
+                    isDark = isDark
+                )
+            }
         }
     }
 }
@@ -103,7 +116,8 @@ fun MonoGlucoApp(container: AppContainer) {
 @Composable
 private fun MonoGlucoMainScaffold(
     container: AppContainer,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
+    isDark: Boolean
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -165,6 +179,20 @@ private fun MonoGlucoMainScaffold(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            val next = if (isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
+                            settingsViewModel.setThemeMode(next)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = if (isDark) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

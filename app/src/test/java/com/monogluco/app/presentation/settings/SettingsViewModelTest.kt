@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.settings
 
+import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.PenStep
@@ -110,6 +111,27 @@ class SettingsViewModelTest {
         assertEquals(true, scheduler.lastBasalEnabled)
         assertEquals(22, scheduler.lastBasalHour)
         assertEquals(null, scheduler.lastPostDoseDelayMinutes)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `setThemeMode persists chosen dark or light mode immediately`() = runTest {
+        val repo = FakeSettingsRepository(InsulinParameters(themeMode = AppThemeMode.SYSTEM))
+        val viewModel = SettingsViewModel(repo, FakeReminderScheduler())
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.loadedParameters.collect {}
+        }
+        advanceUntilIdle()
+
+        viewModel.setThemeMode(AppThemeMode.DARK)
+        advanceUntilIdle()
+        assertEquals(AppThemeMode.DARK, repo.state.value.themeMode)
+
+        viewModel.setThemeMode(AppThemeMode.LIGHT)
+        advanceUntilIdle()
+        assertEquals(AppThemeMode.LIGHT, repo.state.value.themeMode)
 
         collectJob.cancel()
     }

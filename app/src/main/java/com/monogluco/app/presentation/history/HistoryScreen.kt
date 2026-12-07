@@ -209,13 +209,13 @@ fun HistoryScreen(
                                 modifier = Modifier
                                     .size(56.dp)
                                     .clip(CircleShape)
-                                    .background(SakuraContainer),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.History,
                                     contentDescription = null,
-                                    tint = RosePrimary,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
@@ -312,7 +312,7 @@ private fun HistoryStatsCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = SakuraContainer
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -322,12 +322,12 @@ private fun HistoryStatsCard(
                             text = "${stats.averageGlucoseMgDl}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = RosePrimaryDark
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
                             text = "prom. mg/dL",
                             style = MaterialTheme.typography.labelSmall,
-                            color = RosePrimaryDark
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }

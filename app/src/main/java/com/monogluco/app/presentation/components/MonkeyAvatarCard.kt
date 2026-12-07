@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +50,7 @@ import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.presentation.theme.CalmPlum
 import com.monogluco.app.presentation.theme.DangerRed
 import com.monogluco.app.presentation.theme.DoseRose
+import com.monogluco.app.presentation.theme.LocalIsDarkTheme
 import com.monogluco.app.presentation.theme.MonkeyBrown
 import com.monogluco.app.presentation.theme.MonkeyBrownDark
 import com.monogluco.app.presentation.theme.MonkeyCream
@@ -70,7 +70,7 @@ fun MonkeyAvatarCard(
     modifier: Modifier = Modifier,
     showVoiceControl: Boolean = false
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
 
     val gradientColors = if (isDark) {
         when (mood) {

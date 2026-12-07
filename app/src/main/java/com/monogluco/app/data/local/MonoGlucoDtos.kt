@@ -1,5 +1,6 @@
 package com.monogluco.app.data.local
 
+import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.InsulinParameters
@@ -33,7 +34,8 @@ data class InsulinParametersDto(
     val basalReminderEnabled: Boolean = false,
     val basalReminderHour: Int = 22,
     val basalReminderMinute: Int = 0,
-    val postMealReminderEnabled: Boolean = false
+    val postMealReminderEnabled: Boolean = false,
+    val themeMode: String = AppThemeMode.SYSTEM.name
 )
 
 @Serializable
@@ -86,7 +88,8 @@ fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
     basalReminderEnabled = basalReminderEnabled,
     basalReminderHour = basalReminderHour,
     basalReminderMinute = basalReminderMinute,
-    postMealReminderEnabled = postMealReminderEnabled
+    postMealReminderEnabled = postMealReminderEnabled,
+    themeMode = runCatching { AppThemeMode.valueOf(themeMode) }.getOrDefault(AppThemeMode.SYSTEM)
 )
 
 fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
@@ -113,7 +116,8 @@ fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
     basalReminderEnabled = basalReminderEnabled,
     basalReminderHour = basalReminderHour,
     basalReminderMinute = basalReminderMinute,
-    postMealReminderEnabled = postMealReminderEnabled
+    postMealReminderEnabled = postMealReminderEnabled,
+    themeMode = themeMode.name
 )
 
 fun MealPresetDto.toDomain(): MealPreset = MealPreset(

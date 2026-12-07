@@ -9,7 +9,7 @@
 
 ### 1. Identidad Visual, Avatar Masculino y UX
 - [x] Proyecto Android nativo en **Kotlin 2.2.10 + Jetpack Compose (Material 3) + AGP 9.4.1 + Gradle 9.6.0** con **Clean Architecture** (`domain` Kotlin puro, `data`, `presentation`, `di`).
-- [x] **Paleta Rosa (Blossom & Berry Rose)** pensada para ella (modo claro y oscuro) con pasos numerados (`1`, `2`) y grilla táctil de 2 columnas para comidas frecuentes.
+- [x] **Paleta Rosa (Blossom & Berry Rose)** pensada para ella con **selector manual de Modo Claro / Oscuro / Automático** (botón rápido 🌙/☀️ en la barra superior + tarjeta de Apariencia en Ajustes), pasos numerados (`1`, `2`) y grilla táctil de 2 columnas para comidas frecuentes.
 - [x] **Avatar masculino del monito (`MonkeyAvatarCard` e ícono launcher):** Rediseñado como personaje hombre (jopito de pelo arriba, cejas expresivas y cuellito de buzo, sin moño ni rubor femenino), hablando en primera persona cálida y con breve animación de habla al cambiar el mensaje (sin mover la boca infinitamente en silencio).
 - [x] **Congruencia 100% entre unidades, caras, colores y diálogos:**
   - Nuevo estado `CALM_SLIGHTLY_HIGH` cuando está apenitas arriba del rango pero redondea a `0 U` (evita festejar "¡En rango!" si está arriba).
@@ -41,7 +41,7 @@
 
 ### 5. Calidad y Pruebas
 - [x] **Pulido de producción (`v0.3.0`) y alineación con `.agents/skills`:** sin huecos por doble `WindowInsets`, contraste completo en Modo Oscuro en todas las pantallas y barras de navegación (`MaterialTheme.colorScheme`), teclado numérico con acción "Listo", botón "Limpiar todo", confirmación de dosis alta, registro con unidades ajustadas y nota opcional (visible en historial, PDF y CSV), fechas "Hoy/Ayer", exportación sin dobles toques ni fugas de `PdfDocument` y preservando `CancellationException`, dispatchers inyectados (`AppDispatchers`), colección lifecycle-aware (`repeatOnLifecycle(STARTED)`), `ReminderBroadcastReceiver` desacoplado hacia repositorios de dominio, semántica de accesibilidad en avatar y gráfico de rango, bytecode JVM 17, validación estricta unificada en Ajustes/Onboarding y estado vacío en Comidas y Calculadora con "Restaurar comidas sugeridas". El chip de voz queda oculto hasta la fase de audios.
-- [x] Suite de **35 tests unitarios** cubriendo cálculos, congruencia de diálogos/caras, franjas horarias, insulina activa opcional, notas/ajuste manual, catálogo de alimentos, `MealsViewModel`, `HistoryViewModel`, `SettingsViewModel` (onboarding y recordatorios) y estadísticas.
+- [x] Suite de **36 tests unitarios** cubriendo cálculos, congruencia de diálogos/caras, franjas horarias, insulina activa opcional, notas/ajuste manual, catálogo de alimentos, `MealsViewModel`, `HistoryViewModel`, `SettingsViewModel` (onboarding, recordatorios y tema claro/oscuro) y estadísticas.
 - [x] Compilación verificada (`testDebugUnitTest`, `assembleDebug` y `assembleRelease` con R8 sin warnings ni errores).
 
 ---

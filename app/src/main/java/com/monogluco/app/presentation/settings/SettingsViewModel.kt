@@ -2,6 +2,7 @@ package com.monogluco.app.presentation.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.PenStep
@@ -44,6 +45,14 @@ class SettingsViewModel(
 
     private val _messages = MutableSharedFlow<String>()
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    fun setThemeMode(mode: AppThemeMode) {
+        val current = loadedParameters.value ?: parameters.value
+        if (current.themeMode == mode) return
+        viewModelScope.launch {
+            settingsRepository.updateParameters(current.copy(themeMode = mode))
+        }
+    }
 
     fun completeOnboarding(
         normalRangeMin: Int,

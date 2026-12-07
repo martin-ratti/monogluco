@@ -3,7 +3,6 @@ package com.monogluco.app.presentation.calculator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalFocusManager
@@ -101,6 +100,7 @@ import com.monogluco.app.presentation.theme.CalmPlum
 import com.monogluco.app.presentation.theme.DangerRed
 import com.monogluco.app.presentation.theme.DangerRedContainer
 import com.monogluco.app.presentation.theme.DoseRose
+import com.monogluco.app.presentation.theme.LocalIsDarkTheme
 import com.monogluco.app.presentation.theme.RoseOutline
 import com.monogluco.app.presentation.theme.RoseBright
 import com.monogluco.app.presentation.theme.RosePrimary
@@ -312,14 +312,14 @@ private fun StepNumberBadge(number: String) {
         modifier = Modifier
             .size(28.dp)
             .clip(CircleShape)
-            .background(SakuraContainer),
+            .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = number,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = RosePrimary
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }
@@ -414,12 +414,12 @@ private fun GlucoseInputStepCard(
                 suffix = {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = SakuraContainer
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
                             text = "mg/dL",
                             style = MaterialTheme.typography.labelLarge,
-                            color = RosePrimaryDark,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -440,8 +440,8 @@ private fun GlucoseInputStepCard(
                 },
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = RosePrimary,
-                    unfocusedBorderColor = RoseOutline
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
                 )
             )
 
@@ -1294,14 +1294,14 @@ private fun ResultSummaryCard(
 ) {
     var showHighDoseConfirm by remember { mutableStateOf(false) }
     var showAdjustDialog by remember { mutableStateOf(false) }
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     when (result) {
         is BolusCalculationResult.WaitingInput -> {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, RoseOutline)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -1311,13 +1311,13 @@ private fun ResultSummaryCard(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(SakuraContainer),
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Favorite,
                             contentDescription = null,
-                            tint = RosePrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                     }

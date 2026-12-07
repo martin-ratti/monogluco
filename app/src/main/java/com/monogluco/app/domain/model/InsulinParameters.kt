@@ -10,6 +10,12 @@ enum class DoseRoundingMode(val label: String) {
     FLOOR("Hacia abajo (conservador)")
 }
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("Automático"),
+    LIGHT("Claro"),
+    DARK("Oscuro")
+}
+
 enum class DayTimeSlot(val label: String, val rangeLabel: String) {
     MORNING("Mañana", "06:00–11:59"),
     AFTERNOON("Tarde", "12:00–18:59"),
@@ -48,7 +54,8 @@ data class InsulinParameters(
     val basalReminderEnabled: Boolean = false,
     val basalReminderHour: Int = 22,
     val basalReminderMinute: Int = 0,
-    val postMealReminderEnabled: Boolean = false
+    val postMealReminderEnabled: Boolean = false,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM
 ) {
     fun effectiveForSlot(slot: DayTimeSlot): InsulinParameters {
         if (!useTimeSlotParameters) return this
