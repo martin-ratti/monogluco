@@ -156,7 +156,7 @@ object HistoryReportExporter {
                 rec.glucoseMgDl <= params.normalRangeMaxMgDl -> "En rango"
                 else -> "Alta"
             }
-            val cleanMeal = rec.mealSummary.take(36)
+            val cleanMeal = (if (rec.note.isNotBlank()) "${rec.mealSummary} [${rec.note}]" else rec.mealSummary).take(40)
 
             canvas.drawText(dateStr, margin, y, bodyPaint)
             canvas.drawText("${rec.glucoseMgDl} mg/dL", margin + 125f, y, bodyPaint)
@@ -185,7 +185,7 @@ object HistoryReportExporter {
             val file = File(reportsDir, "MonoGluco_Historial_$stamp.csv")
 
             val builder = StringBuilder()
-            builder.appendLine("FechaHora,Glucemia_mg_dL,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle")
+            builder.appendLine("FechaHora,Glucemia_mg_dL,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle,Nota")
             records.forEach { rec ->
                 val dateStr = Instant.ofEpochMilli(rec.timestampEpochMillis)
                     .atZone(ZoneId.systemDefault())
@@ -196,8 +196,9 @@ object HistoryReportExporter {
                     else -> "Alta"
                 }
                 val escapedMeal = "\"" + rec.mealSummary.replace("\"", "\"\"") + "\""
+                val escapedNote = "\"" + rec.note.replace("\"", "\"\"") + "\""
                 builder.appendLine(
-                    "$dateStr,${rec.glucoseMgDl},$statusStr,${rec.correctionUnits},${rec.mealUnits},${rec.appliedUnits},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal"
+                    "$dateStr,${rec.glucoseMgDl},$statusStr,${rec.correctionUnits},${rec.mealUnits},${rec.appliedUnits},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal,$escapedNote"
                 )
             }
 

@@ -71,4 +71,10 @@ class MealsViewModel(
             mealPresetRepository.deleteMeal(id)
         }
     }
+
+    fun restoreDefaults() {
+        viewModelScope.launch {
+            mealPresetRepository.restoreDefaultMeals()
+        }
+    }
 }

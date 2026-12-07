@@ -255,7 +255,13 @@ class CalculatorViewModel(
         }
     }
 
-    fun onRegisterDose() {
+    fun onResetDraft() {
+        draftInputs.update {
+            DraftInputs(manualTimeSlotOverride = it.manualTimeSlotOverride)
+        }
+    }
+
+    fun onRegisterDose(customAppliedUnits: Double? = null, note: String = "") {
         val state = uiState.value
         val result = state.calculation
         if (result !is BolusCalculationResult.SuggestedDose) return
@@ -283,27 +289,28 @@ class CalculatorViewModel(
             mealSummary = mealText,
             correctionUnits = result.rawCorrectionUnits,
             mealUnits = result.rawMealUnits,
-            appliedUnits = result.suggestedUnits,
-            hadExerciseAdjustment = state.isExercisePlanned
+            appliedUnits = (customAppliedUnits ?: result.suggestedUnits).coerceAtLeast(0.0),
+            hadExerciseAdjustment = state.isExercisePlanned,
+            note = note.trim()
         )
 
         viewModelScope.launch {
             doseHistoryRepository.addRecord(record)
-            if (state.parameters.postMealReminderEnabled && result.suggestedUnits > 0.0) {
+            if (state.parameters.postMealReminderEnabled && record.appliedUnits > 0.0) {
                 reminderScheduler.schedulePostDoseReminder(delayMinutes = 120)
             }
             if (!state.parameters.isVoiceMuted) {
                 voicePlayer.speak(result)
             }
             draftInputs.value = DraftInputs()
-            val reminderNote = if (state.parameters.postMealReminderEnabled && result.suggestedUnits > 0.0) {
+            val reminderNote = if (state.parameters.postMealReminderEnabled && record.appliedUnits > 0.0) {
                 " · Te aviso en 2 hs para controlarte"
             } else {
                 ""
             }
             _effects.emit(
                 CalculatorEffect.ShowMessage(
-                    "Registro guardado (${UnitsFormatter.format(result.suggestedUnits)} ${UnitsFormatter.unitWord(result.suggestedUnits)})$reminderNote"
+                    "Registro guardado (${UnitsFormatter.format(record.appliedUnits)} ${UnitsFormatter.unitWord(record.appliedUnits)})$reminderNote"
                 )
             )
         }

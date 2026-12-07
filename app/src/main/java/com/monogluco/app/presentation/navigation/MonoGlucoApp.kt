@@ -150,7 +150,7 @@ private fun MonoGlucoMainScaffold(
                 title = {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = SakuraContainer.copy(alpha = 0.65f)
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
@@ -191,9 +191,9 @@ private fun MonoGlucoMainScaffold(
                         icon = { Icon(destination.icon, contentDescription = destination.label) },
                         label = { Text(destination.label) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = RosePrimary,
-                            selectedTextColor = RosePrimary,
-                            indicatorColor = SakuraContainer
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
                         )
                     )
                 }

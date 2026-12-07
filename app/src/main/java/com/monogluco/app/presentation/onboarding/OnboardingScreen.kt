@@ -104,7 +104,7 @@ fun OnboardingScreen(
             Text(
                 text = "🐵 Bienvenida a MonoGluco",
                 style = MaterialTheme.typography.headlineSmall,
-                color = RosePrimaryDark
+                color = MaterialTheme.colorScheme.primary
             )
 
             MonkeyAvatarCard(
@@ -231,8 +231,8 @@ fun OnboardingScreen(
                                 onClick = { selectedPenStep = step },
                                 label = { Text(step.label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SakuraContainer,
-                                    selectedLabelColor = RosePrimaryDark
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
                         }

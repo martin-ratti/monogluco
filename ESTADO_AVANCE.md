@@ -1,11 +1,11 @@
 # 📋 MonoGluco — Estado de Avance (Qué se hizo y qué falta)
 
-**Versión actual:** `v0.2.1` (Optimización de rendimiento/batería/R8 + Insulina activa opcional apagada por defecto)  
+**Versión actual:** `v0.3.0` (Pulido de producción: modo oscuro, teclado, notas de dosis, validaciones)  
 **Última actualización:** 07/12/2026
 
 ---
 
-## ✅ Qué ya está hecho (`v0.1.0` → `v0.2.1`)
+## ✅ Qué ya está hecho (`v0.1.0` → `v0.3.0`)
 
 ### 1. Identidad Visual, Avatar Masculino y UX
 - [x] Proyecto Android nativo en **Kotlin 2.2.10 + Jetpack Compose (Material 3) + AGP 9.4.1 + Gradle 9.6.0** con **Clean Architecture** (`domain` Kotlin puro, `data`, `presentation`, `di`).
@@ -40,7 +40,8 @@
 - [x] **Exportación para el diabetólogo (`HistoryReportExporter`):** Generación de **PDF médico** (con encabezado, parámetros, resumen y tabla paginada) y **CSV**, compartibles en 1 toque por WhatsApp o mail.
 
 ### 5. Calidad y Pruebas
-- [x] Suite de **25 tests unitarios** cubriendo cálculos, congruencia de diálogos/caras, franjas horarias, insulina activa opcional, estadísticas, historial, buscador y onboarding.
+- [x] **Pulido de producción (`v0.3.0`):** sin huecos por doble `WindowInsets`, contraste completo en Modo Oscuro en todas las pantallas y barras de navegación (`MaterialTheme.colorScheme`), teclado numérico con acción "Listo", botón "Limpiar todo", confirmación de dosis alta, registro con unidades ajustadas y nota opcional (visible en historial, PDF y CSV), fechas "Hoy/Ayer", exportación sin dobles toques, validación estricta en Ajustes (incluyendo rango normal y restauración al bloquear sin guardar), validación y estado vacío en Comidas y Calculadora con "Restaurar comidas sugeridas". El chip de voz queda oculto hasta la fase de audios.
+- [x] Suite de **26 tests unitarios** cubriendo cálculos, congruencia de diálogos/caras, franjas horarias, insulina activa opcional, notas/ajuste manual, estadísticas, historial, buscador y onboarding.
 - [x] Compilación verificada (`testDebugUnitTest`, `assembleDebug` y `assembleRelease` con R8 sin warnings ni errores).
 
 ---

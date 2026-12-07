@@ -8,5 +8,6 @@ data class DoseRecord(
     val correctionUnits: Double,
     val mealUnits: Double,
     val appliedUnits: Double,
-    val hadExerciseAdjustment: Boolean = false
+    val hadExerciseAdjustment: Boolean = false,
+    val note: String = ""
 )

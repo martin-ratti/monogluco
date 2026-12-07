@@ -3,6 +3,11 @@ package com.monogluco.app.presentation.calculator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,6 +99,7 @@ import com.monogluco.app.presentation.theme.DangerRed
 import com.monogluco.app.presentation.theme.DangerRedContainer
 import com.monogluco.app.presentation.theme.DoseRose
 import com.monogluco.app.presentation.theme.RoseOutline
+import com.monogluco.app.presentation.theme.RoseBright
 import com.monogluco.app.presentation.theme.RosePrimary
 import com.monogluco.app.presentation.theme.RosePrimaryDark
 import com.monogluco.app.presentation.theme.RoseTextPrimary
@@ -112,7 +118,12 @@ fun CalculatorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
     var showFoodCatalogDialog by remember { mutableStateOf(false) }
+    val hasDraftData = state.glucoseInput.isNotEmpty() ||
+        state.selectedMeals.isNotEmpty() ||
+        state.totalExtraUnits > 0.0 ||
+        state.isExercisePlanned
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -125,6 +136,7 @@ fun CalculatorScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
@@ -177,7 +189,13 @@ fun CalculatorScreen(
                 isf = state.parameters.sensitivityFactorMgDlPerUnit,
                 carbRatio = state.parameters.carbRatioGramsPerUnit,
                 onGlucoseChanged = viewModel::onGlucoseChanged,
-                onClear = viewModel::onClearGlucose
+                onClear = viewModel::onClearGlucose,
+                hasDraftData = hasDraftData,
+                onResetAll = {
+                    viewModel.onResetDraft()
+                    focusManager.clearFocus()
+                },
+                onDone = { focusManager.clearFocus() }
             )
 
             // PASO 2: Comidas frecuentes en grilla + Porciones con ejemplos + Extras y buscador offline
@@ -211,7 +229,10 @@ fun CalculatorScreen(
                 result = state.calculation,
                 normalRangeMinMgDl = state.parameters.normalRangeMinMgDl,
                 penStepLabel = state.parameters.penStepUnits.label,
-                onRegisterDose = viewModel::onRegisterDose
+                onRegisterDose = { customUnits, note ->
+                    focusManager.clearFocus()
+                    viewModel.onRegisterDose(customUnits, note)
+                }
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -259,7 +280,7 @@ private fun TimeSlotSelectorCard(
                 Text(
                     text = "Esquema por horario: ${activeSlot.label} (1 U = -$isf / ${carbRatio}g)",
                     style = MaterialTheme.typography.labelLarge,
-                    color = RosePrimaryDark
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,8 +290,8 @@ private fun TimeSlotSelectorCard(
                         onClick = { onSelectSlot(slot) },
                         label = { Text(slot.label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SakuraContainer,
-                            selectedLabelColor = RosePrimaryDark
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
                 }
@@ -306,7 +327,10 @@ private fun GlucoseInputStepCard(
     isf: Int,
     carbRatio: Int,
     onGlucoseChanged: (String) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    hasDraftData: Boolean,
+    onResetAll: () -> Unit,
+    onDone: () -> Unit
 ) {
     val numeric = glucoseInput.toIntOrNull()
     val statusPill: Pair<String, Pair<Color, Color>>? = when {
@@ -351,6 +375,20 @@ private fun GlucoseInputStepCard(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+                } else if (hasDraftData) {
+                    TextButton(onClick = onResetAll) {
+                        Text("Limpiar todo", color = RosePrimary)
+                    }
+                }
+            }
+            if (statusPill != null && hasDraftData) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onResetAll) {
+                        Text("Limpiar todo", color = RosePrimary)
+                    }
                 }
             }
 
@@ -382,7 +420,11 @@ private fun GlucoseInputStepCard(
                 },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
                 trailingIcon = {
                     if (glucoseInput.isNotEmpty()) {
                         IconButton(onClick = onClear) {
@@ -475,25 +517,40 @@ private fun MealsStepCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Grilla de 2 columnas con tarjetas táctiles de comidas
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                availableMeals.chunked(2).forEach { rowMeals ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowMeals.forEach { meal ->
-                            val isSelected = selectedMeals.any { it.preset.id == meal.id }
-                            val baseUnits = meal.effectiveUnits(carbRatio)
-                            MealTileCard(
-                                meal = meal,
-                                baseUnits = baseUnits,
-                                isSelected = isSelected,
-                                onClick = { onToggleMeal(meal) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (rowMeals.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+            if (availableMeals.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No tenés comidas frecuentes cargadas. Podés restaurarlas en la pestaña Comidas o buscar un alimento abajo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    availableMeals.chunked(2).forEach { rowMeals ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowMeals.forEach { meal ->
+                                val isSelected = selectedMeals.any { it.preset.id == meal.id }
+                                val baseUnits = meal.effectiveUnits(carbRatio)
+                                MealTileCard(
+                                    meal = meal,
+                                    baseUnits = baseUnits,
+                                    isSelected = isSelected,
+                                    onClick = { onToggleMeal(meal) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowMeals.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -529,8 +586,8 @@ private fun MealsStepCard(
                     selectedCatalogFoods.forEach { food ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = SakuraContainer,
-                            border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.45f))
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -545,12 +602,12 @@ private fun MealsStepCard(
                                         text = food.displayLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = RosePrimaryDark
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Text(
                                         text = "${food.totalCarbsGrams} g carbos · +${UnitsFormatter.format(food.unitsFor(carbRatio))} U",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = RosePrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                                 IconButton(
@@ -560,7 +617,7 @@ private fun MealsStepCard(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Quitar alimento",
-                                        tint = RosePrimaryDark,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -577,10 +634,10 @@ private fun MealsStepCard(
             Surface(
                 onClick = onToggleExtraSection,
                 shape = RoundedCornerShape(16.dp),
-                color = if (hasAnyExtra) SakuraContainer else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (hasAnyExtra) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (hasAnyExtra) RosePrimary.copy(alpha = 0.5f) else RoseOutline.copy(alpha = 0.7f)
+                    color = if (hasAnyExtra) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
                 )
             ) {
                 Row(
@@ -599,7 +656,7 @@ private fun MealsStepCard(
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (hasAnyExtra) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                            color = if (hasAnyExtra) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (hasAnyExtra) {
@@ -608,13 +665,17 @@ private fun MealsStepCard(
                                 "Opcional · Buscá empanadas, helado, arroz o elegí un extra"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (hasAnyExtra) {
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
                     Icon(
                         imageVector = if (isExtraExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = "Mostrar opciones extra",
-                        tint = RosePrimary
+                        tint = if (hasAnyExtra) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -648,10 +709,10 @@ private fun MealsStepCard(
                         Surface(
                             onClick = { onSelectQuickExtra(option) },
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) SakuraContainer else MaterialTheme.colorScheme.surface,
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) RosePrimary else MaterialTheme.colorScheme.outlineVariant
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                             )
                         ) {
                             Row(
@@ -667,23 +728,27 @@ private fun MealsStepCard(
                                         text = option.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = option.example,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
                                 }
                                 if (option != QuickExtraOption.NONE) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = if (isSelected) RosePrimary else BlushSurfaceVariant
+                                        color = if (isSelected) RosePrimary else MaterialTheme.colorScheme.surfaceVariant
                                     ) {
                                         Text(
                                             text = "+${UnitsFormatter.format(optionUnits)} U",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (isSelected) Color.White else RosePrimaryDark,
+                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }
@@ -725,7 +790,7 @@ private fun MealsStepCard(
                                 Text(
                                     text = "+${UnitsFormatter.format(manualExtraUnits)} U",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = RosePrimaryDark,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.width(54.dp),
                                     textAlign = TextAlign.Center
                                 )
@@ -783,10 +848,10 @@ private fun CommonFoodSearchDialog(
                                 quantity = 1
                             },
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isPicked) SakuraContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(
                                 width = if (isPicked) 1.5.dp else 1.dp,
-                                color = if (isPicked) RosePrimary else Color.Transparent
+                                color = if (isPicked) MaterialTheme.colorScheme.primary else Color.Transparent
                             )
                         ) {
                             Row(
@@ -801,12 +866,17 @@ private fun CommonFoodSearchDialog(
                                     Text(
                                         text = item.name,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "${item.servingDescription} · ${item.carbsGramsPerServing}g (≈ +${UnitsFormatter.format(unitsPerServing)} U)",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isPicked) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
                                 }
                             }
@@ -819,7 +889,7 @@ private fun CommonFoodSearchDialog(
                     val totalUnits = totalGrams.toDouble() / carbRatio.coerceAtLeast(1)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = SakuraContainer,
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -833,12 +903,12 @@ private fun CommonFoodSearchDialog(
                                 Text(
                                     text = "${item.emoji} ${quantity}x ${item.name}",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = RosePrimaryDark
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
                                     text = "$totalGrams g carbos → +${UnitsFormatter.format(totalUnits)} U",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = RosePrimary
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -846,15 +916,23 @@ private fun CommonFoodSearchDialog(
                                     onClick = { if (quantity > 1) quantity-- },
                                     enabled = quantity > 1
                                 ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "Menos")
+                                    Icon(
+                                        Icons.Default.Remove,
+                                        contentDescription = "Menos",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
                                 }
                                 Text(
                                     text = "$quantity",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = RosePrimaryDark
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 IconButton(onClick = { if (quantity < 10) quantity++ }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Más")
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "Más",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
                                 }
                             }
                         }
@@ -892,10 +970,10 @@ private fun MealTileCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = if (isSelected) SakuraContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         border = BorderStroke(
             width = if (isSelected) 1.6.dp else 1.dp,
-            color = if (isSelected) RosePrimary else Color.Transparent
+            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
         )
     ) {
         Row(
@@ -908,7 +986,7 @@ private fun MealTileCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.9f)),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = meal.emoji, fontSize = 20.sp)
@@ -921,12 +999,12 @@ private fun MealTileCard(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (isSelected) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "+${UnitsFormatter.format(baseUnits)} U · Mediana",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isSelected) RosePrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (isSelected) {
@@ -957,8 +1035,8 @@ private fun PortionPickerBox(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = SakuraContainer.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, RoseOutline)
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -975,7 +1053,7 @@ private fun PortionPickerBox(
                     text = "${selected.preset.emoji} ¿Qué tamaño de ${selected.preset.name.lowercase()}?",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = RosePrimaryDark
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -1003,10 +1081,10 @@ private fun PortionPickerBox(
                         onClick = { onPortionChanged(size) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isChosen) Color.White else Color.White.copy(alpha = 0.55f),
+                        color = if (isChosen) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
                         border = BorderStroke(
                             width = if (isChosen) 1.8.dp else 1.dp,
-                            color = if (isChosen) RosePrimary else RoseOutline.copy(alpha = 0.7f)
+                            color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                         ),
                         shadowElevation = if (isChosen) 2.dp else 0.dp
                     ) {
@@ -1019,17 +1097,17 @@ private fun PortionPickerBox(
                                 text = size.label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isChosen) RosePrimary else RoseTextPrimary
+                                color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "+${UnitsFormatter.format(sizeUnits)} U",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isChosen) RosePrimaryDark else RoseTextSecondary
+                                color = if (isChosen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = exampleText,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                                color = RoseTextSecondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
@@ -1050,10 +1128,10 @@ private fun ExerciseToggleCard(
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = if (isChecked) SakuraContainer else MaterialTheme.colorScheme.surface,
+        color = if (isChecked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isChecked) RosePrimary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+            color = if (isChecked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Row(
@@ -1071,13 +1149,13 @@ private fun ExerciseToggleCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(if (isChecked) Color.White else SakuraContainer),
+                        .background(if (isChecked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
                         contentDescription = null,
-                        tint = RosePrimary
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1085,12 +1163,17 @@ private fun ExerciseToggleCard(
                     Text(
                         text = "Después voy a caminar / entrenar",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = if (isChecked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Reduce la dosis un $reductionPercent% para cuidar que no baje de más",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isChecked) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
@@ -1112,10 +1195,10 @@ private fun BasalDailyCard(
     Surface(
         onClick = onToggle,
         shape = RoundedCornerShape(18.dp),
-        color = if (isAppliedToday) SafeGreenContainer else MaterialTheme.colorScheme.surface,
+        color = if (isAppliedToday) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isAppliedToday) SafeGreen.copy(alpha = 0.4f) else RoseOutline
+            color = if (isAppliedToday) SafeGreen.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Row(
@@ -1127,7 +1210,7 @@ private fun BasalDailyCard(
             Icon(
                 imageVector = if (isAppliedToday) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (isAppliedToday) SafeGreen else RosePrimary
+                tint = if (isAppliedToday) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1139,7 +1222,7 @@ private fun BasalDailyCard(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isAppliedToday) SafeGreen else MaterialTheme.colorScheme.onSurface
+                    color = if (isAppliedToday) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = if (isAppliedToday && appliedTimeLabel != null) {
@@ -1148,7 +1231,11 @@ private fun BasalDailyCard(
                         "Tocá acá para marcarla y no dudar después"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isAppliedToday) {
+                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         }
@@ -1198,8 +1285,11 @@ private fun ResultSummaryCard(
     result: BolusCalculationResult,
     normalRangeMinMgDl: Int,
     penStepLabel: String,
-    onRegisterDose: () -> Unit
+    onRegisterDose: (Double?, String) -> Unit
 ) {
+    var showHighDoseConfirm by remember { mutableStateOf(false) }
+    var showAdjustDialog by remember { mutableStateOf(false) }
+    val isDark = isSystemInDarkTheme()
     when (result) {
         is BolusCalculationResult.WaitingInput -> {
             Surface(
@@ -1304,12 +1394,22 @@ private fun ResultSummaryCard(
 
         is BolusCalculationResult.SuggestedDose -> {
             // Alineado 100% con result.mood para que coincida siempre con el monito
-            val (gradient, accentColor) = when {
-                result.exceedsMaxSafeDose -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF1F1)) to DangerRed
-                result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8)) to WarningAmber
-                result.mood == MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF0FDF6)) to SafeGreen
-                result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC)) to CalmPlum
-                else -> listOf(Color(0xFFFFD6E7), Color(0xFFFFF1F7)) to DoseRose
+            val (gradient, accentColor) = if (isDark) {
+                when {
+                    result.exceedsMaxSafeDose -> listOf(Color(0xFF47181D), Color(0xFF2B1518)) to Color(0xFFFF8A80)
+                    result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFF422C12), Color(0xFF2B2015)) to Color(0xFFFFB74D)
+                    result.mood == MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFF133B2B), Color(0xFF1A2923)) to Color(0xFF6EE7B7)
+                    result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFF341F3D), Color(0xFF251A2B)) to Color(0xFFCE93D8)
+                    else -> listOf(Color(0xFF3A1D2B), Color(0xFF281620)) to RoseBright
+                }
+            } else {
+                when {
+                    result.exceedsMaxSafeDose -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF1F1)) to DangerRed
+                    result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8)) to WarningAmber
+                    result.mood == MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF0FDF6)) to SafeGreen
+                    result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC)) to CalmPlum
+                    else -> listOf(Color(0xFFFFD6E7), Color(0xFFFFF1F7)) to DoseRose
+                }
             }
 
             Surface(
@@ -1351,13 +1451,13 @@ private fun ResultSummaryCard(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White.copy(alpha = 0.9f)
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = "Detalle de la cuenta",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = RoseTextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             BreakdownRow(
@@ -1414,7 +1514,7 @@ private fun ResultSummaryCard(
                                 Text(
                                     text = "Esta dosis supera tu tope máximo configurado. Chequeá glucemia y comidas antes de aplicar.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF7F1D1D)
+                                    color = if (isDark) Color(0xFFFFDAD6) else Color(0xFF7F1D1D)
                                 )
                             }
                         }
@@ -1422,12 +1522,21 @@ private fun ResultSummaryCard(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
-                        onClick = onRegisterDose,
+                        onClick = {
+                            if (result.exceedsMaxSafeDose) {
+                                showHighDoseConfirm = true
+                            } else {
+                                onRegisterDose(null, "")
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
                         shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = if (isDark) Color(0xFF1A1115) else Color.White
+                        )
                     ) {
                         Text(
                             text = if (result.suggestedUnits > 0.0) {
@@ -1438,7 +1547,89 @@ private fun ResultSummaryCard(
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
+                    TextButton(
+                        onClick = { showAdjustDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "¿Aplicaste otra cantidad o querés dejar una nota?",
+                            color = accentColor,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
+            }
+
+            if (showHighDoseConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showHighDoseConfirm = false },
+                    title = { Text("Dosis alta (${UnitsFormatter.format(result.suggestedUnits)} U)") },
+                    text = {
+                        Text("Esta dosis supera tu tope máximo configurado. Revisá la glucemia y las comidas antes de aplicar. ¿Querés registrarla igual?")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showHighDoseConfirm = false
+                            onRegisterDose(null, "")
+                        }) { Text("Sí, registrar", color = DangerRed) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showHighDoseConfirm = false }) { Text("Revisar") }
+                    }
+                )
+            }
+
+            if (showAdjustDialog) {
+                var customUnits by remember(result.suggestedUnits) { mutableStateOf(result.suggestedUnits) }
+                var noteText by remember { mutableStateOf("") }
+                AlertDialog(
+                    onDismissRequest = { showAdjustDialog = false },
+                    title = { Text("Registrar con ajustes") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Unidades que realmente aplicaste:",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { customUnits = (customUnits - 0.5).coerceAtLeast(0.0) },
+                                    enabled = customUnits > 0.0
+                                ) { Icon(Icons.Default.Remove, contentDescription = "Restar 0.5 unidades") }
+                                Text(
+                                    text = "${UnitsFormatter.format(customUnits)} U",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    modifier = Modifier.width(96.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                                IconButton(
+                                    onClick = { customUnits = (customUnits + 0.5).coerceAtMost(60.0) }
+                                ) { Icon(Icons.Default.Add, contentDescription = "Sumar 0.5 unidades") }
+                            }
+                            OutlinedTextField(
+                                value = noteText,
+                                onValueChange = { noteText = it.take(60) },
+                                label = { Text("Nota (opcional)") },
+                                placeholder = { Text("Ej: cena afuera, antes de dormir") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showAdjustDialog = false
+                            onRegisterDose(customUnits, noteText)
+                        }) { Text("Guardar") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showAdjustDialog = false }) { Text("Cancelar") }
+                    }
+                )
             }
         }
     }
@@ -1455,13 +1646,13 @@ private fun BreakdownRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = RoseTextSecondary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
-            color = RoseTextPrimary
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }

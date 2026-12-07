@@ -2,6 +2,7 @@ package com.monogluco.app.presentation.history
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,10 +84,12 @@ fun HistoryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var pendingDeleteRecord by remember { mutableStateOf<DoseRecord?>(null) }
+    var isExporting by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         LazyColumn(
@@ -117,8 +120,8 @@ fun HistoryScreen(
                             onClick = { viewModel.onPeriodSelected(period) },
                             label = { Text(period.label) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SakuraContainer,
-                                selectedLabelColor = RosePrimaryDark
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -132,8 +135,10 @@ fun HistoryScreen(
                         stats = state.stats,
                         normalMin = state.parameters.normalRangeMinMgDl,
                         normalMax = state.parameters.normalRangeMaxMgDl,
+                        isExporting = isExporting,
                         onExportPdf = {
                             scope.launch {
+                                isExporting = true
                                 HistoryReportExporter.sharePdfReport(
                                     context = context,
                                     records = state.records,
@@ -143,10 +148,12 @@ fun HistoryScreen(
                                 ).onFailure {
                                     snackbarHostState.showSnackbar("No se pudo generar el PDF")
                                 }
+                                isExporting = false
                             }
                         },
                         onExportCsv = {
                             scope.launch {
+                                isExporting = true
                                 HistoryReportExporter.shareCsvReport(
                                     context = context,
                                     records = state.records,
@@ -154,6 +161,7 @@ fun HistoryScreen(
                                 ).onFailure {
                                     snackbarHostState.showSnackbar("No se pudo generar el archivo CSV")
                                 }
+                                isExporting = false
                             }
                         }
                     )
@@ -164,7 +172,7 @@ fun HistoryScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = SafeGreenContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         border = BorderStroke(1.dp, SafeGreen.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -172,7 +180,7 @@ fun HistoryScreen(
                             text = "Última insulina lenta (basal): ${formatDateTime(basalTs)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = SafeGreen,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         )
                     }
@@ -269,6 +277,7 @@ private fun HistoryStatsCard(
     stats: HistoryStats,
     normalMin: Int,
     normalMax: Int,
+    isExporting: Boolean,
     onExportPdf: () -> Unit,
     onExportCsv: () -> Unit
 ) {
@@ -379,13 +388,13 @@ private fun HistoryStatsCard(
             if (stats.currentInRangeStreak >= 2) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = SafeGreenContainer,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Racha actual: ${stats.currentInRangeStreak} controles seguidos dentro de tu rango",
                         style = MaterialTheme.typography.labelLarge,
-                        color = SafeGreen,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
@@ -397,6 +406,7 @@ private fun HistoryStatsCard(
             ) {
                 Button(
                     onClick = onExportPdf,
+                    enabled = !isExporting,
                     modifier = Modifier.weight(1.3f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -406,6 +416,7 @@ private fun HistoryStatsCard(
                 }
                 OutlinedButton(
                     onClick = onExportCsv,
+                    enabled = !isExporting,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -478,6 +489,14 @@ private fun HistoryRecordCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (record.note.isNotBlank()) {
+                    Text(
+                        text = "📝 ${record.note}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 val extras = if (record.hadExerciseAdjustment) " · Actividad física" else ""
                 Text(
                     text = "${formatDateTime(record.timestampEpochMillis)}$extras",
@@ -499,8 +518,15 @@ private fun HistoryRecordCard(
 
 private val DATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM · HH:mm")
 
+private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
 private fun formatDateTime(epochMillis: Long): String {
-    return Instant.ofEpochMilli(epochMillis)
-        .atZone(ZoneId.systemDefault())
-        .format(DATE_TIME_FORMATTER)
+    val zone = ZoneId.systemDefault()
+    val dateTime = Instant.ofEpochMilli(epochMillis).atZone(zone)
+    val today = java.time.LocalDate.now(zone)
+    return when (dateTime.toLocalDate()) {
+        today -> "Hoy · ${dateTime.format(TIME_FORMATTER)}"
+        today.minusDays(1) -> "Ayer · ${dateTime.format(TIME_FORMATTER)}"
+        else -> dateTime.format(DATE_TIME_FORMATTER)
+    }
 }

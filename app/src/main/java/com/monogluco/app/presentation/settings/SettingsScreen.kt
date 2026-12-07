@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,32 +83,33 @@ fun SettingsScreen(
     val context = LocalContext.current
 
     var isEditUnlocked by remember { mutableStateOf(false) }
+    var resetKey by remember { mutableIntStateOf(0) }
 
-    var minNormalText by remember(params) { mutableStateOf(params.normalRangeMinMgDl.toString()) }
-    var maxNormalText by remember(params) { mutableStateOf(params.normalRangeMaxMgDl.toString()) }
-    var targetText by remember(params) { mutableStateOf(params.targetGlucoseMgDl.toString()) }
-    var isfText by remember(params) { mutableStateOf(params.sensitivityFactorMgDlPerUnit.toString()) }
-    var carbRatioText by remember(params) { mutableStateOf(params.carbRatioGramsPerUnit.toString()) }
-    var maxDoseText by remember(params) { mutableStateOf(UnitsFormatter.format(params.maxSafeDoseUnits)) }
-    var activeInsulinEnabled by remember(params) { mutableStateOf(params.activeInsulinEnabled) }
-    var activeHoursText by remember(params) { mutableStateOf(UnitsFormatter.format(params.activeInsulinDurationHours)) }
-    var exercisePctText by remember(params) { mutableStateOf(params.exerciseReductionPercent.toString()) }
-    var selectedPenStep by remember(params) { mutableStateOf(params.penStepUnits) }
-    var selectedRounding by remember(params) { mutableStateOf(params.roundingMode) }
+    var minNormalText by remember(params, resetKey) { mutableStateOf(params.normalRangeMinMgDl.toString()) }
+    var maxNormalText by remember(params, resetKey) { mutableStateOf(params.normalRangeMaxMgDl.toString()) }
+    var targetText by remember(params, resetKey) { mutableStateOf(params.targetGlucoseMgDl.toString()) }
+    var isfText by remember(params, resetKey) { mutableStateOf(params.sensitivityFactorMgDlPerUnit.toString()) }
+    var carbRatioText by remember(params, resetKey) { mutableStateOf(params.carbRatioGramsPerUnit.toString()) }
+    var maxDoseText by remember(params, resetKey) { mutableStateOf(UnitsFormatter.format(params.maxSafeDoseUnits)) }
+    var activeInsulinEnabled by remember(params, resetKey) { mutableStateOf(params.activeInsulinEnabled) }
+    var activeHoursText by remember(params, resetKey) { mutableStateOf(UnitsFormatter.format(params.activeInsulinDurationHours)) }
+    var exercisePctText by remember(params, resetKey) { mutableStateOf(params.exerciseReductionPercent.toString()) }
+    var selectedPenStep by remember(params, resetKey) { mutableStateOf(params.penStepUnits) }
+    var selectedRounding by remember(params, resetKey) { mutableStateOf(params.roundingMode) }
 
     // Franjas horarias opcionales
-    var useTimeSlots by remember(params) { mutableStateOf(params.useTimeSlotParameters) }
-    var morningIsfText by remember(params) { mutableStateOf(params.morningIsf.toString()) }
-    var morningCarbText by remember(params) { mutableStateOf(params.morningCarbRatio.toString()) }
-    var afternoonIsfText by remember(params) { mutableStateOf(params.afternoonIsf.toString()) }
-    var afternoonCarbText by remember(params) { mutableStateOf(params.afternoonCarbRatio.toString()) }
-    var nightIsfText by remember(params) { mutableStateOf(params.nightIsf.toString()) }
-    var nightCarbText by remember(params) { mutableStateOf(params.nightCarbRatio.toString()) }
+    var useTimeSlots by remember(params, resetKey) { mutableStateOf(params.useTimeSlotParameters) }
+    var morningIsfText by remember(params, resetKey) { mutableStateOf(params.morningIsf.toString()) }
+    var morningCarbText by remember(params, resetKey) { mutableStateOf(params.morningCarbRatio.toString()) }
+    var afternoonIsfText by remember(params, resetKey) { mutableStateOf(params.afternoonIsf.toString()) }
+    var afternoonCarbText by remember(params, resetKey) { mutableStateOf(params.afternoonCarbRatio.toString()) }
+    var nightIsfText by remember(params, resetKey) { mutableStateOf(params.nightIsf.toString()) }
+    var nightCarbText by remember(params, resetKey) { mutableStateOf(params.nightCarbRatio.toString()) }
 
     // Recordatorios locales
-    var basalReminderEnabled by remember(params) { mutableStateOf(params.basalReminderEnabled) }
-    var basalHour by remember(params) { mutableIntStateOf(params.basalReminderHour) }
-    var postMealReminderEnabled by remember(params) { mutableStateOf(params.postMealReminderEnabled) }
+    var basalReminderEnabled by remember(params, resetKey) { mutableStateOf(params.basalReminderEnabled) }
+    var basalHour by remember(params, resetKey) { mutableIntStateOf(params.basalReminderHour) }
+    var postMealReminderEnabled by remember(params, resetKey) { mutableStateOf(params.postMealReminderEnabled) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -134,6 +136,33 @@ fun SettingsScreen(
         null
     }
 
+    val targetVal = targetText.toIntOrNull()
+    val isfVal = isfText.toIntOrNull()
+    val carbVal = carbRatioText.toIntOrNull()
+    val maxDoseVal = maxDoseText.replace(',', '.').toDoubleOrNull()
+    val exerciseVal = exercisePctText.toIntOrNull()
+    val activeHoursVal = activeHoursText.replace(',', '.').toDoubleOrNull()
+    val slotValuesInvalid = useTimeSlots && listOf(
+        morningIsfText to 5..200, nightIsfText to 5..200, afternoonIsfText to 5..200,
+        morningCarbText to 1..60, afternoonCarbText to 1..60, nightCarbText to 1..60
+    ).any { (text, range) -> text.toIntOrNull()?.let { it in range } != true }
+
+    val validationError: String? = when {
+        rangeError != null -> rangeError
+        parsedMin == null || parsedMax == null -> "Completá el rango normal (mínimo y máximo)."
+        parsedMin !in 50..140 -> "El mínimo normal debe estar entre 50 y 140 mg/dL."
+        parsedMax !in 80..260 -> "El máximo normal debe estar entre 80 y 260 mg/dL."
+        targetVal == null || targetVal !in 80..240 -> "La glucemia objetivo debe estar entre 80 y 240 mg/dL."
+        isfVal == null || isfVal !in 5..200 -> "Cuánto baja 1 U debe estar entre 5 y 200 mg/dL."
+        carbVal == null || carbVal !in 1..60 -> "El ratio de carbohidratos debe estar entre 1 y 60 g."
+        maxDoseVal == null || maxDoseVal !in 1.0..40.0 -> "El tope máximo por dosis debe estar entre 1 y 40 U."
+        exerciseVal == null || exerciseVal !in 0..60 -> "La reducción por actividad debe estar entre 0 y 60 %."
+        activeInsulinEnabled && (activeHoursVal == null || activeHoursVal !in 2.0..6.0) ->
+            "La duración de insulina activa debe estar entre 2 y 6 horas."
+        slotValuesInvalid -> "Revisá los valores por horario (1 U baja: 5–200, 1 U cubre: 1–60)."
+        else -> null
+    }
+
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = RosePrimary,
         unfocusedBorderColor = RoseOutline
@@ -148,6 +177,7 @@ fun SettingsScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
@@ -167,10 +197,10 @@ fun SettingsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = if (isEditUnlocked) SakuraContainer else MaterialTheme.colorScheme.surface,
+                color = if (isEditUnlocked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (isEditUnlocked) RosePrimary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+                    color = if (isEditUnlocked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
                 )
             ) {
                 Row(
@@ -188,13 +218,13 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(if (isEditUnlocked) Color.White else SakuraContainer),
+                                .background(if (isEditUnlocked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isEditUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
                                 contentDescription = null,
-                                tint = RosePrimary
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -202,18 +232,25 @@ fun SettingsScreen(
                             Text(
                                 text = if (isEditUnlocked) "Edición habilitada" else "Parámetros protegidos",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isEditUnlocked) RosePrimaryDark else MaterialTheme.colorScheme.onSurface
+                                color = if (isEditUnlocked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Activá este switch cuando el médico ajuste valores",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isEditUnlocked) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
                     }
                     Switch(
                         checked = isEditUnlocked,
-                        onCheckedChange = { isEditUnlocked = it }
+                        onCheckedChange = { checked ->
+                            if (!checked) resetKey++
+                            isEditUnlocked = checked
+                        }
                     )
                 }
             }
@@ -472,7 +509,7 @@ fun SettingsScreen(
                                     Text(
                                         text = "${basalHour.toString().padStart(2, '0')}:00 hs",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = RosePrimaryDark
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     IconButton(
                                         onClick = { if (isEditUnlocked) basalHour = (basalHour + 1) % 24 },
@@ -540,8 +577,8 @@ fun SettingsScreen(
                                 enabled = isEditUnlocked,
                                 label = { Text(step.label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SakuraContainer,
-                                    selectedLabelColor = RosePrimaryDark
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
                         }
@@ -556,8 +593,8 @@ fun SettingsScreen(
                                 enabled = isEditUnlocked,
                                 label = { Text(mode.label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SakuraContainer,
-                                    selectedLabelColor = RosePrimaryDark
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
                         }
@@ -645,6 +682,14 @@ fun SettingsScreen(
                 }
             }
 
+            if (isEditUnlocked && validationError != null) {
+                Text(
+                    text = validationError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             Button(
                 onClick = {
                     viewModel.saveParameters(
@@ -675,7 +720,7 @@ fun SettingsScreen(
                     )
                     isEditUnlocked = false
                 },
-                enabled = isEditUnlocked && rangeError == null,
+                enabled = isEditUnlocked && validationError == null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
@@ -716,7 +761,7 @@ private fun TimeSlotRow(
     fieldColors: androidx.compose.material3.TextFieldColors
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = title, style = MaterialTheme.typography.labelLarge, color = RosePrimaryDark)
+        Text(text = title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

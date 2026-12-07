@@ -2,6 +2,9 @@ package com.monogluco.app.presentation.meals
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -75,6 +79,7 @@ fun MealsScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showCreateDialog = true },
@@ -104,6 +109,44 @@ fun MealsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            if (state.meals.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("🍽️", fontSize = 36.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Todavía no tenés comidas guardadas",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Podés agregar las tuyas o volver a cargar las sugeridas.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = viewModel::restoreDefaults,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Restaurar comidas sugeridas")
+                            }
+                        }
+                    }
+                }
             }
 
             items(state.meals, key = { it.id }) { meal ->
@@ -151,7 +194,7 @@ fun MealsScreen(
                                 Icon(
                                     Icons.Default.Edit,
                                     contentDescription = "Editar comida",
-                                    tint = RosePrimaryDark
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                             IconButton(onClick = { pendingDeleteMeal = meal }) {
@@ -273,6 +316,8 @@ private fun MealEditorDialog(
         }
     }
 
+    val isAmountValid = previewUnits > 0.0
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -294,7 +339,7 @@ private fun MealEditorDialog(
                             onClick = { emoji = option },
                             label = { Text(option, fontSize = 18.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SakuraContainer
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
                             )
                         )
                     }
@@ -317,8 +362,8 @@ private fun MealEditorDialog(
                             onClick = { inputMode = mode },
                             label = { Text(mode.label) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SakuraContainer,
-                                selectedLabelColor = RosePrimaryDark
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -331,7 +376,10 @@ private fun MealEditorDialog(
                         label = { Text("Unidades de una porción mediana") },
                         suffix = { Text("U") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
@@ -341,7 +389,10 @@ private fun MealEditorDialog(
                         label = { Text("Gramos de carbos (porción mediana)") },
                         suffix = { Text("g") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
@@ -349,6 +400,14 @@ private fun MealEditorDialog(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = RosePrimary
+                    )
+                }
+
+                if (!isAmountValid) {
+                    Text(
+                        text = "Ingresá una cantidad mayor a 0 para poder guardar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
 
@@ -398,7 +457,7 @@ private fun MealEditorDialog(
                         largeExample
                     )
                 },
-                enabled = name.isNotBlank()
+                enabled = name.isNotBlank() && isAmountValid
             ) {
                 Text("Guardar")
             }

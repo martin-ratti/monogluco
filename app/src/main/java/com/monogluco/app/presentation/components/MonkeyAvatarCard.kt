@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,10 +52,10 @@ import com.monogluco.app.presentation.theme.DoseRose
 import com.monogluco.app.presentation.theme.MonkeyBrown
 import com.monogluco.app.presentation.theme.MonkeyBrownDark
 import com.monogluco.app.presentation.theme.MonkeyCream
+import com.monogluco.app.presentation.theme.RoseBright
 import com.monogluco.app.presentation.theme.RoseOutline
 import com.monogluco.app.presentation.theme.RosePrimary
 import com.monogluco.app.presentation.theme.RosePrimaryDark
-import com.monogluco.app.presentation.theme.RoseTextPrimary
 import com.monogluco.app.presentation.theme.SafeGreen
 import com.monogluco.app.presentation.theme.WarningAmber
 
@@ -65,26 +66,56 @@ fun MonkeyAvatarCard(
     isVoiceMuted: Boolean,
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
-    showVoiceControl: Boolean = true
+    showVoiceControl: Boolean = false
 ) {
-    val gradientColors = when (mood) {
-        MonkeyMood.IDLE -> listOf(Color(0xFFFFDCE9), Color(0xFFFFF4F8))
-        MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF1FDF7))
-        MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC))
-        MonkeyMood.SPEAKING_DOSE -> listOf(Color(0xFFFFD4E5), Color(0xFFFFF1F6))
-        MonkeyMood.HYPO_ALERT -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF2F2))
-        MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
-            listOf(Color(0xFFFFE9C2), Color(0xFFFFF9EB))
+    val isDark = isSystemInDarkTheme()
+
+    val gradientColors = if (isDark) {
+        when (mood) {
+            MonkeyMood.IDLE, MonkeyMood.SPEAKING_DOSE ->
+                listOf(Color(0xFF3A1D2B), Color(0xFF281620))
+            MonkeyMood.HAPPY_IN_RANGE ->
+                listOf(Color(0xFF133B2B), Color(0xFF1A2923))
+            MonkeyMood.CALM_SLIGHTLY_HIGH ->
+                listOf(Color(0xFF341F3D), Color(0xFF251A2B))
+            MonkeyMood.HYPO_ALERT ->
+                listOf(Color(0xFF47181D), Color(0xFF2B1518))
+            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
+                listOf(Color(0xFF422C12), Color(0xFF2B2015))
+        }
+    } else {
+        when (mood) {
+            MonkeyMood.IDLE -> listOf(Color(0xFFFFDCE9), Color(0xFFFFF4F8))
+            MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF1FDF7))
+            MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC))
+            MonkeyMood.SPEAKING_DOSE -> listOf(Color(0xFFFFD4E5), Color(0xFFFFF1F6))
+            MonkeyMood.HYPO_ALERT -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF2F2))
+            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
+                listOf(Color(0xFFFFE9C2), Color(0xFFFFF9EB))
+        }
     }
 
-    val accentColor = when (mood) {
-        MonkeyMood.IDLE -> RosePrimary
-        MonkeyMood.HAPPY_IN_RANGE -> SafeGreen
-        MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
-        MonkeyMood.SPEAKING_DOSE -> DoseRose
-        MonkeyMood.HYPO_ALERT -> DangerRed
-        MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> WarningAmber
+    val accentColor = if (isDark) {
+        when (mood) {
+            MonkeyMood.IDLE, MonkeyMood.SPEAKING_DOSE -> RoseBright
+            MonkeyMood.HAPPY_IN_RANGE -> Color(0xFF6EE7B7)
+            MonkeyMood.CALM_SLIGHTLY_HIGH -> Color(0xFFCE93D8)
+            MonkeyMood.HYPO_ALERT -> Color(0xFFFF8A80)
+            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> Color(0xFFFFB74D)
+        }
+    } else {
+        when (mood) {
+            MonkeyMood.IDLE -> RosePrimary
+            MonkeyMood.HAPPY_IN_RANGE -> SafeGreen
+            MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
+            MonkeyMood.SPEAKING_DOSE -> DoseRose
+            MonkeyMood.HYPO_ALERT -> DangerRed
+            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> WarningAmber
+        }
     }
+
+    val bubbleSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+    val badgeSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
 
     val moodBadge = when (mood) {
         MonkeyMood.IDLE -> "Acá estoy con vos"
@@ -116,7 +147,7 @@ fun MonkeyAvatarCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = badgeSurface
                     ) {
                         Text(
                             text = moodBadge,
@@ -181,13 +212,13 @@ fun MonkeyAvatarCard(
                             bottomEnd = 20.dp,
                             bottomStart = 20.dp
                         ),
-                        color = Color.White.copy(alpha = 0.95f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.14f))
+                        color = bubbleSurface,
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.18f))
                     ) {
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = RoseTextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         )
                     }

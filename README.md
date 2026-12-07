@@ -4,7 +4,7 @@ Aplicación Android personal en **Kotlin + Jetpack Compose** diseñada para faci
 
 ---
 
-## ✨ Qué incluye esta versión (`v0.2.0`)
+## ✨ Qué incluye esta versión (`v0.3.0`)
 
 - **Configuración inicial (primer abrir) y Ajustes completos:** Rango de glucosa normal con mínimo y máximo (`80–150 mg/dL`), objetivo (`150 mg/dL`), sensibilidad (`1 U = 35 mg/dL`), ratio de carbohidratos (`1 U = 15 g`), paso de lapicera (`1 U` / `0.5 U`) y opción de **parámetros distintos por franja horaria (Mañana / Tarde / Noche)**.
 - **Calculadora guiada paso a paso:**

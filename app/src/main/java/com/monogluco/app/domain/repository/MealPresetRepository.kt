@@ -7,4 +7,5 @@ interface MealPresetRepository {
     fun observeMeals(): Flow<List<MealPreset>>
     suspend fun upsertMeal(meal: MealPreset)
     suspend fun deleteMeal(id: String)
+    suspend fun restoreDefaultMeals()
 }

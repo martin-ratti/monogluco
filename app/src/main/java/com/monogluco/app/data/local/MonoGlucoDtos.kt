@@ -58,7 +58,8 @@ data class DoseRecordDto(
     val correctionUnits: Double,
     val mealUnits: Double,
     val appliedUnits: Double,
-    val hadExerciseAdjustment: Boolean = false
+    val hadExerciseAdjustment: Boolean = false,
+    val note: String = ""
 )
 
 fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
@@ -147,7 +148,8 @@ fun DoseRecordDto.toDomain(): DoseRecord = DoseRecord(
     correctionUnits = correctionUnits,
     mealUnits = mealUnits,
     appliedUnits = appliedUnits,
-    hadExerciseAdjustment = hadExerciseAdjustment
+    hadExerciseAdjustment = hadExerciseAdjustment,
+    note = note
 )
 
 fun DoseRecord.toDto(): DoseRecordDto = DoseRecordDto(
@@ -158,5 +160,6 @@ fun DoseRecord.toDto(): DoseRecordDto = DoseRecordDto(
     correctionUnits = correctionUnits,
     mealUnits = mealUnits,
     appliedUnits = appliedUnits,
-    hadExerciseAdjustment = hadExerciseAdjustment
+    hadExerciseAdjustment = hadExerciseAdjustment,
+    note = note
 )

@@ -171,6 +171,52 @@ class CalculatorViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `registering dose with custom units and note stores them and reset clears draft`() = runTest {
+        val settingsRepo = FakeSettingsRepository()
+        val historyRepo = FakeDoseHistoryRepository()
+
+        val viewModel = CalculatorViewModel(
+            settingsRepository = settingsRepo,
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { 1_765_100_000_000L },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        viewModel.onGlucoseChanged("220")
+        advanceUntilIdle()
+        viewModel.onRegisterDose(customAppliedUnits = 3.5, note = "  Cena cumple ")
+        advanceUntilIdle()
+
+        val saved = historyRepo.records.value.first()
+        assertEquals(3.5, saved.appliedUnits, 0.001)
+        assertEquals("Cena cumple", saved.note)
+
+        viewModel.onGlucoseChanged("180")
+        viewModel.onToggleMeal(DefaultMeals.list.first())
+        viewModel.onToggleExercise(true)
+        advanceUntilIdle()
+        viewModel.onResetDraft()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("", state.glucoseInput)
+        assertTrue(state.selectedMeals.isEmpty())
+        assertFalse(state.isExercisePlanned)
+
+        collectJob.cancel()
+    }
 }
 
 internal class FakeSettingsRepository(
@@ -212,6 +258,9 @@ private class FakeMealPresetRepository(
     }
     override suspend fun deleteMeal(id: String) {
         meals.value = meals.value.filterNot { it.id == id }
+    }
+    override suspend fun restoreDefaultMeals() {
+        meals.value = DefaultMeals.list
     }
 }
 

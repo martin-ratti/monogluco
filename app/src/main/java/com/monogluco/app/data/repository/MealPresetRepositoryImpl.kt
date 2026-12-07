@@ -3,6 +3,7 @@ package com.monogluco.app.data.repository
 import com.monogluco.app.data.local.MonoGlucoDataStore
 import com.monogluco.app.data.local.toDomain
 import com.monogluco.app.data.local.toDto
+import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.repository.MealPresetRepository
 import kotlinx.coroutines.flow.Flow
@@ -33,5 +34,10 @@ class MealPresetRepositoryImpl(
         dataStore.updateMeals { current ->
             current.filterNot { it.id == id }
         }
+    }
+
+    override suspend fun restoreDefaultMeals() {
+        val defaults = DefaultMeals.list.map { it.toDto() }
+        dataStore.updateMeals { defaults }
     }
 }
