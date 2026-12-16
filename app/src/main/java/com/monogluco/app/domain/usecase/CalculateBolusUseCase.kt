@@ -2,6 +2,7 @@ package com.monogluco.app.domain.usecase
 
 import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.DoseRoundingMode
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.SelectedMeal
@@ -20,6 +21,7 @@ class CalculateBolusUseCase {
         extraFoodLabels: List<String> = emptyList(),
         isExercisePlanned: Boolean = false,
         activeInsulinUnits: Double = 0.0,
+        glucoseTrend: GlucoseTrend? = null,
         inRangeStreak: Int = 0,
         params: InsulinParameters = InsulinParameters()
     ): BolusCalculationResult {
@@ -62,9 +64,18 @@ class CalculateBolusUseCase {
         }
 
         if (glucose < params.normalRangeMinMgDl) {
+            val hypoMessage = when {
+                glucoseTrend?.isFalling == true ->
+                    "¡Ojo, estás baja ($glucose mg/dL) y sigue bajando (${glucoseTrend.symbol})! No te pongas insulina ahora. Tomá 15 g de azúcar rápida ya mismo, confirmá con pinchazo si podés y medite de nuevo en 15 minutos."
+                glucoseTrend?.isRising == true ->
+                    "Estás baja ($glucose mg/dL, debajo de tu mínimo de ${params.normalRangeMinMgDl}), aunque la flecha (${glucoseTrend.symbol}) muestra que ya empezó a subir. Igual 0 unidades ahora y volvé a medirte en 15 minutos para confirmar que entraste en rango."
+                else ->
+                    "¡Ojo, estás baja ($glucose mg/dL, debajo de tu mínimo de ${params.normalRangeMinMgDl})! No te pongas insulina ahora. Tomá algo dulce rápido y medite de nuevo en 15 minutos."
+            }
             return BolusCalculationResult.HypoglycemiaAlert(
                 glucoseMgDl = glucose,
-                monkeyMessage = "¡Ojo, estás baja ($glucose mg/dL, debajo de tu mínimo de ${params.normalRangeMinMgDl})! No te pongas insulina ahora. Tomá algo dulce rápido y medite de nuevo en 15 minutos."
+                glucoseTrend = glucoseTrend,
+                monkeyMessage = hypoMessage
             )
         }
 
@@ -88,15 +99,49 @@ class CalculateBolusUseCase {
         // Sin modelo de Carbs on Board (COB), el IOB solo descuenta de la corrección, nunca de carbos nuevos
         val appliedIobDeduction = round2(minOf(rawCorrectionUnits, safeIob))
         val netCorrectionUnits = max(0.0, rawCorrectionUnits - appliedIobDeduction)
-        val afterIob = max(0.0, netCorrectionUnits + rawMealUnits)
+        val subtotalBeforeTrend = max(0.0, netCorrectionUnits + rawMealUnits)
+
+        val isImpendingHypo =
+            (glucoseTrend == GlucoseTrend.FALLING_FAST && glucose <= params.normalRangeMinMgDl + 35) ||
+                (glucoseTrend == GlucoseTrend.FALLING && glucose <= params.normalRangeMinMgDl + 20)
+
+        var isTrendUpwardBlockedByIob = false
+        val trendAdjustmentUnits = if (!params.trendAdjustmentEnabled || glucoseTrend == null || glucoseTrend == GlucoseTrend.STABLE) {
+            0.0
+        } else {
+            val rawDelta = round2(
+                (glucoseTrend.projectedDeltaMgDl / safeIsf)
+                    .coerceIn(-MAX_TREND_ADJUSTMENT_UNITS, MAX_TREND_ADJUSTMENT_UNITS)
+            )
+            when {
+                rawDelta > 0.0 -> when {
+                    safeIob > 0.05 -> {
+                        isTrendUpwardBlockedByIob = true
+                        0.0
+                    }
+                    isWithinNormalRange && rawMealUnits <= 0.01 -> 0.0
+                    else -> rawDelta
+                }
+                rawDelta < 0.0 -> {
+                    if (subtotalBeforeTrend <= 0.0) {
+                        0.0
+                    } else {
+                        -round2(minOf(subtotalBeforeTrend, abs(rawDelta)))
+                    }
+                }
+                else -> 0.0
+            }
+        }
+
+        val afterTrend = max(0.0, subtotalBeforeTrend + trendAdjustmentUnits)
 
         val exerciseDiscount = if (isExercisePlanned && params.exerciseReductionPercent > 0) {
-            round2(afterIob * (params.exerciseReductionPercent.coerceIn(0, 80) / 100.0))
+            round2(afterTrend * (params.exerciseReductionPercent.coerceIn(0, 80) / 100.0))
         } else {
             0.0
         }
 
-        val unroundedTotal = round2(max(0.0, afterIob - exerciseDiscount))
+        val unroundedTotal = round2(max(0.0, afterTrend - exerciseDiscount))
         val suggestedUnits = roundToPenStep(
             value = unroundedTotal,
             step = params.penStepUnits.stepUnits,
@@ -108,7 +153,8 @@ class CalculateBolusUseCase {
         val exceedsMaxSafeDose = suggestedUnits > params.maxSafeDoseUnits
 
         val mood = when {
-            exceedsMaxSafeDose || hasActiveInsulinWarning -> MonkeyMood.STACKING_WARNING
+            exceedsMaxSafeDose || hasActiveInsulinWarning || isImpendingHypo -> MonkeyMood.STACKING_WARNING
+            suggestedUnits <= 0.0 && isWithinNormalRange && glucoseTrend == GlucoseTrend.RISING_FAST -> MonkeyMood.CALM_SLIGHTLY_HIGH
             suggestedUnits <= 0.0 && isWithinNormalRange -> MonkeyMood.HAPPY_IN_RANGE
             suggestedUnits <= 0.0 && !isWithinNormalRange -> MonkeyMood.CALM_SLIGHTLY_HIGH
             else -> MonkeyMood.SPEAKING_DOSE
@@ -127,6 +173,10 @@ class CalculateBolusUseCase {
             suggestedUnits = suggestedUnits,
             exceedsMaxSafeDose = exceedsMaxSafeDose,
             inRangeStreak = inRangeStreak,
+            glucoseTrend = glucoseTrend,
+            trendAdjustmentUnits = trendAdjustmentUnits,
+            isImpendingHypo = isImpendingHypo,
+            isTrendUpwardBlockedByIob = isTrendUpwardBlockedByIob,
             params = params
         )
 
@@ -140,6 +190,10 @@ class CalculateBolusUseCase {
             suggestedUnits = suggestedUnits,
             exceedsMaxSafeDose = exceedsMaxSafeDose,
             hasActiveInsulinWarning = hasActiveInsulinWarning,
+            glucoseTrend = glucoseTrend,
+            trendAdjustmentUnits = trendAdjustmentUnits,
+            isImpendingHypoglycemia = isImpendingHypo,
+            isTrendUpwardBlockedByIob = isTrendUpwardBlockedByIob,
             mood = mood,
             monkeyMessage = message
         )
@@ -173,9 +227,24 @@ class CalculateBolusUseCase {
         suggestedUnits: Double,
         exceedsMaxSafeDose: Boolean,
         inRangeStreak: Int,
+        glucoseTrend: GlucoseTrend?,
+        trendAdjustmentUnits: Double,
+        isImpendingHypo: Boolean,
+        isTrendUpwardBlockedByIob: Boolean,
         params: InsulinParameters
     ): String {
         val base = when {
+            // Caso 0a: Da 0 U y hay tendencia de baja cerca del mínimo normal (baja inminente)
+            suggestedUnits <= 0.0 && isImpendingHypo && glucoseTrend != null -> {
+                val fastText = if (glucoseTrend == GlucoseTrend.FALLING_FAST) " rápido" else ""
+                "¡Ojo! Aunque ahora marca $glucose mg/dL, la flecha (${glucoseTrend.symbol}) muestra que está bajando$fastText. 0 unidades: tené algo dulce a mano, confirmá con pinchazo si sentís síntomas y medite en 15 minutos."
+            }
+
+            // Caso 0b: Da 0 U porque el ajuste por flecha en bajada compensó la dosis
+            suggestedUnits <= 0.0 && trendAdjustmentUnits < -0.05 && glucoseTrend != null -> {
+                "Como viene bajando (${glucoseTrend.symbol}), el ajuste por tendencia compensó la cuenta y ahora son 0 unidades. Medite de nuevo en 15–30 minutos para confirmar que frena."
+            }
+
             // Caso 1: Da 0 U porque la insulina activa ya cubrió la cuenta
             suggestedUnits <= 0.0 && appliedIobDeduction > 0.05 -> {
                 "Todavía tenés ${UnitsFormatter.format(safeIob)} U de insulina activa cubriendo esto, así que ahora son 0 unidades (no te pongas más)."
@@ -184,6 +253,11 @@ class CalculateBolusUseCase {
             // Caso 2a: Da 0 U estando en rango, pero seleccionó comida/extra que redondeó a 0 U
             suggestedUnits <= 0.0 && isWithinNormalRange && foodItems.isNotEmpty() && unroundedTotal > 0.05 -> {
                 "Estás bien en tu rango ($glucose mg/dL). Por comer $foodSummary serían ${UnitsFormatter.format(unroundedTotal)} U, que redondeado para tu lapicera da 0 unidades."
+            }
+
+            // Caso 2b-trend: En rango sin comidas pero subiendo rápido (↑)
+            suggestedUnits <= 0.0 && isWithinNormalRange && foodItems.isEmpty() && glucoseTrend == GlucoseTrend.RISING_FAST -> {
+                "Ahora estás en $glucose mg/dL, pero la flecha (↑) muestra que está subiendo rápido. No te corrijas estando en rango: volvé a chequear en 30 minutos."
             }
 
             // Caso 2b: Da 0 U y está dentro de su rango normal (sin comidas)
@@ -250,7 +324,36 @@ class CalculateBolusUseCase {
             if (exerciseDiscount > 0.05 && suggestedUnits > 0.0) {
                 add("Incluye descuento por actividad física.")
             }
-            if (isWithinNormalRange && suggestedUnits > 0.0 && foodItems.isNotEmpty() && glucose <= params.normalRangeMinMgDl + 10) {
+            if (glucoseTrend != null && glucoseTrend != GlucoseTrend.STABLE) {
+                when {
+                    isImpendingHypo && suggestedUnits > 0.0 -> {
+                        add("¡Cuidado! Estás en $glucose mg/dL y bajando (${glucoseTrend.symbol}): conviene comer primero o esperar a que frene la bajada y confirmar con pinchazo si tenés dudas.")
+                    }
+                    trendAdjustmentUnits > 0.05 -> {
+                        add("Sumé +${UnitsFormatter.format(trendAdjustmentUnits)} U por la tendencia (${glucoseTrend.symbol}).")
+                    }
+                    trendAdjustmentUnits < -0.05 && suggestedUnits > 0.0 -> {
+                        add("Desconté ${UnitsFormatter.format(abs(trendAdjustmentUnits))} U porque viene bajando (${glucoseTrend.symbol}).")
+                    }
+                    isTrendUpwardBlockedByIob -> {
+                        add("Como tenés insulina activa, no sumé extra por la flecha (${glucoseTrend.symbol}) para evitar apilar insulina.")
+                    }
+                    !params.trendAdjustmentEnabled && suggestedUnits > 0.0 -> {
+                        when {
+                            glucoseTrend.isRising && foodItems.isNotEmpty() && glucose > params.normalRangeMinMgDl + 20 -> {
+                                add("Como está subiendo (${glucoseTrend.symbol}), si tu médico lo aprueba suele ayudar aplicarte unos 10–15 min antes de comer.")
+                            }
+                            glucoseTrend.isRising -> {
+                                add("La flecha (${glucoseTrend.symbol}) indica suba: chequeá en 30–60 min (en Ajustes podés activar el ajuste por flecha si tu médico lo aprueba).")
+                            }
+                            glucoseTrend.isFalling && !isImpendingHypo -> {
+                                add("La flecha (${glucoseTrend.symbol}) indica bajada: revisá si conviene esperar unos minutos o empezar a comer enseguida.")
+                            }
+                        }
+                    }
+                }
+            }
+            if (!isImpendingHypo && isWithinNormalRange && suggestedUnits > 0.0 && foodItems.isNotEmpty() && glucose <= params.normalRangeMinMgDl + 10) {
                 add("Como estás cerquita de tu mínimo (${params.normalRangeMinMgDl} mg/dL), empezá a comer tranquila apenas te apliques.")
             }
             if (exceedsMaxSafeDose) {
@@ -266,5 +369,6 @@ class CalculateBolusUseCase {
     companion object {
         const val MIN_VALID_GLUCOSE = 20
         const val MAX_VALID_GLUCOSE = 600
+        const val MAX_TREND_ADJUSTMENT_UNITS = 3.0
     }
 }

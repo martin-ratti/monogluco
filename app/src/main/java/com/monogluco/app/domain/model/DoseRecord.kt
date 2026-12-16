@@ -9,5 +9,6 @@ data class DoseRecord(
     val mealUnits: Double,
     val appliedUnits: Double,
     val hadExerciseAdjustment: Boolean = false,
-    val note: String = ""
+    val note: String = "",
+    val glucoseTrend: GlucoseTrend? = null
 )

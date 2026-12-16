@@ -41,6 +41,7 @@ data class InsulinParameters(
     val roundingMode: DoseRoundingMode = DoseRoundingMode.NEAREST,
     val activeInsulinEnabled: Boolean = false,
     val activeInsulinDurationHours: Double = 4.0,
+    val trendAdjustmentEnabled: Boolean = false,
     val exerciseReductionPercent: Int = 20,
     val isVoiceMuted: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,

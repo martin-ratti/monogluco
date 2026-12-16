@@ -18,6 +18,7 @@ sealed interface BolusCalculationResult {
 
     data class HypoglycemiaAlert(
         val glucoseMgDl: Int,
+        val glucoseTrend: GlucoseTrend? = null,
         override val monkeyMessage: String,
         override val mood: MonkeyMood = MonkeyMood.HYPO_ALERT
     ) : BolusCalculationResult
@@ -32,6 +33,10 @@ sealed interface BolusCalculationResult {
         val suggestedUnits: Double,
         val exceedsMaxSafeDose: Boolean,
         val hasActiveInsulinWarning: Boolean,
+        val glucoseTrend: GlucoseTrend? = null,
+        val trendAdjustmentUnits: Double = 0.0,
+        val isImpendingHypoglycemia: Boolean = false,
+        val isTrendUpwardBlockedByIob: Boolean = false,
         override val mood: MonkeyMood,
         override val monkeyMessage: String
     ) : BolusCalculationResult
