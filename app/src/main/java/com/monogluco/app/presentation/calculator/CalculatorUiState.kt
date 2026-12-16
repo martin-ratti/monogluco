@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.CommonFoodItem
 import com.monogluco.app.domain.model.DayTimeSlot
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.SelectedMeal
@@ -44,6 +45,7 @@ data class SelectedCatalogFood(
 @Immutable
 data class CalculatorUiState(
     val glucoseInput: String = "",
+    val selectedTrend: GlucoseTrend? = null,
     val availableMeals: List<MealPreset> = emptyList(),
     val selectedMeals: List<SelectedMeal> = emptyList(),
     val selectedQuickExtra: QuickExtraOption = QuickExtraOption.NONE,

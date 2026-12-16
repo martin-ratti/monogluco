@@ -120,6 +120,7 @@ fun SettingsScreen(
     var maxDoseText by rememberSaveable(paramsSignature) { mutableStateOf(UnitsFormatter.format(params.maxSafeDoseUnits)) }
     var activeInsulinEnabled by rememberSaveable(paramsSignature) { mutableStateOf(params.activeInsulinEnabled) }
     var activeHoursText by rememberSaveable(paramsSignature) { mutableStateOf(UnitsFormatter.format(params.activeInsulinDurationHours)) }
+    var trendAdjustmentEnabled by rememberSaveable(paramsSignature) { mutableStateOf(params.trendAdjustmentEnabled) }
     var exercisePctText by rememberSaveable(paramsSignature) { mutableStateOf(params.exerciseReductionPercent.toString()) }
     var selectedPenStep by rememberSaveable(paramsSignature) { mutableStateOf(params.penStepUnits) }
     var selectedRounding by rememberSaveable(paramsSignature) { mutableStateOf(params.roundingMode) }
@@ -845,6 +846,32 @@ fun SettingsScreen(
                         )
                     }
 
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ajustar dosis por flecha del sensor",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Desactivado por defecto (solo consejos). Si tu diabetólogo lo aprueba, suma o resta unidades de forma conservadora según la flecha y tu sensibilidad (sin apilar si hay insulina activa).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = trendAdjustmentEnabled,
+                            onCheckedChange = { if (isEditUnlocked) trendAdjustmentEnabled = it },
+                            enabled = isEditUnlocked
+                        )
+                    }
+
                     OutlinedTextField(
                         value = exercisePctText,
                         onValueChange = { exercisePctText = it.filter(Char::isDigit).take(2) },
@@ -882,6 +909,7 @@ fun SettingsScreen(
                         activeInsulinEnabled = activeInsulinEnabled,
                         activeInsulinHours = activeHoursText.replace(',', '.').toDoubleOrNull()
                             ?: params.activeInsulinDurationHours,
+                        trendAdjustmentEnabled = trendAdjustmentEnabled,
                         exerciseReductionPercent = exercisePctText.toIntOrNull()
                             ?: params.exerciseReductionPercent,
                         useTimeSlotParameters = useTimeSlots,

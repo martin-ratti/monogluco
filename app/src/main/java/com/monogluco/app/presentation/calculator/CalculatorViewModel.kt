@@ -6,6 +6,7 @@ import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.CommonFoodItem
 import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.model.SelectedMeal
@@ -41,6 +42,7 @@ import kotlin.math.round
 
 private data class DraftInputs(
     val glucoseInput: String = "",
+    val selectedTrend: GlucoseTrend? = null,
     val selectedMeals: List<SelectedMeal> = emptyList(),
     val selectedQuickExtra: QuickExtraOption = QuickExtraOption.NONE,
     val selectedCatalogFoods: List<SelectedCatalogFood> = emptyList(),
@@ -166,6 +168,7 @@ class CalculatorViewModel(
             extraFoodLabels = extraLabels,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
+            glucoseTrend = draft.selectedTrend,
             inRangeStreak = inRangeStreak,
             params = effectiveParams
         )
@@ -175,6 +178,7 @@ class CalculatorViewModel(
 
         CalculatorUiState(
             glucoseInput = draft.glucoseInput,
+            selectedTrend = draft.selectedTrend,
             availableMeals = meals,
             selectedMeals = syncedSelected,
             selectedQuickExtra = draft.selectedQuickExtra,
@@ -208,6 +212,13 @@ class CalculatorViewModel(
 
     fun onClearGlucose() {
         draftInputs.update { it.copy(glucoseInput = "") }
+    }
+
+    fun onSelectTrend(trend: GlucoseTrend) {
+        draftInputs.update { current ->
+            val next = if (current.selectedTrend == trend) null else trend
+            current.copy(selectedTrend = next)
+        }
     }
 
     fun onSelectTimeSlot(slot: DayTimeSlot) {
@@ -347,7 +358,8 @@ class CalculatorViewModel(
             mealUnits = result.rawMealUnits,
             appliedUnits = (customAppliedUnits ?: result.suggestedUnits).coerceAtLeast(0.0),
             hadExerciseAdjustment = state.isExercisePlanned,
-            note = note.trim()
+            note = note.trim(),
+            glucoseTrend = state.selectedTrend
         )
 
         val draftSnapshot = draftInputs.value
@@ -397,7 +409,8 @@ class CalculatorViewModel(
             mealUnits = 0.0,
             appliedUnits = 0.0,
             hadExerciseAdjustment = false,
-            note = if (startFifteenMinTimer) "Rescate 15 g · control en 15 min" else ""
+            note = if (startFifteenMinTimer) "Rescate 15 g · control en 15 min" else "",
+            glucoseTrend = state.selectedTrend
         )
         val draftSnapshot = draftInputs.value
 
@@ -408,7 +421,7 @@ class CalculatorViewModel(
                 doseHistoryRepository.setHypoTimerEndMillis(targetMillis)
                 reminderScheduler.scheduleHypoRecheckReminder(targetMillis)
                 lastRegisteredSnapshot = null
-                draftInputs.update { it.copy(glucoseInput = "") }
+                draftInputs.update { it.copy(glucoseInput = "", selectedTrend = null) }
                 _effects.emit(
                     CalculatorEffect.ShowMessage("Baja guardada (0 U) · Te aviso en 15 minutos para volver a medirte")
                 )
@@ -418,7 +431,7 @@ class CalculatorViewModel(
                     previousDraft = draftSnapshot,
                     scheduledPostDoseReminder = false
                 )
-                draftInputs.update { it.copy(glucoseInput = "") }
+                draftInputs.update { it.copy(glucoseInput = "", selectedTrend = null) }
                 _effects.emit(
                     CalculatorEffect.ShowUndoableSave(
                         message = "Baja guardada en el historial (0 U)",

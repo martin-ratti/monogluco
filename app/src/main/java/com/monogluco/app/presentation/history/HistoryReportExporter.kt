@@ -215,7 +215,8 @@ object HistoryReportExporter {
                 }
 
                 canvas.drawText(dateStr, margin, y, bodyPaint)
-                canvas.drawText("${rec.glucoseMgDl} mg/dL", margin + 115f, y, bodyPaint)
+                val trendSuffix = rec.glucoseTrend?.let { " ${it.symbol}" }.orEmpty()
+                canvas.drawText("${rec.glucoseMgDl}$trendSuffix mg/dL", margin + 115f, y, bodyPaint)
                 canvas.drawText(statusStr, margin + 190f, y, bodyPaint)
                 canvas.drawText("${UnitsFormatter.format(rec.appliedUnits)} U", margin + 255f, y, bodyPaint)
 
@@ -257,7 +258,7 @@ object HistoryReportExporter {
             val builder = StringBuilder()
             // UTF-8 BOM para que Excel en Windows respete acentos y caracteres especiales
             builder.append('\uFEFF')
-            builder.appendLine("FechaHora,Glucemia_mg_dL,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle,Nota")
+            builder.appendLine("FechaHora,Glucemia_mg_dL,Tendencia,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle,Nota")
             records.forEach { rec ->
                 val dateStr = Instant.ofEpochMilli(rec.timestampEpochMillis)
                     .atZone(ZoneId.systemDefault())
@@ -267,10 +268,11 @@ object HistoryReportExporter {
                     rec.glucoseMgDl <= params.normalRangeMaxMgDl -> "En rango"
                     else -> "Alta"
                 }
+                val trendSymbol = rec.glucoseTrend?.symbol.orEmpty()
                 val escapedMeal = escapeCsvTextField(rec.mealSummary)
                 val escapedNote = escapeCsvTextField(rec.note)
                 builder.appendLine(
-                    "$dateStr,${rec.glucoseMgDl},$statusStr,${UnitsFormatter.format(rec.correctionUnits)},${UnitsFormatter.format(rec.mealUnits)},${UnitsFormatter.format(rec.appliedUnits)},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal,$escapedNote"
+                    "$dateStr,${rec.glucoseMgDl},$trendSymbol,$statusStr,${UnitsFormatter.format(rec.correctionUnits)},${UnitsFormatter.format(rec.mealUnits)},${UnitsFormatter.format(rec.appliedUnits)},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal,$escapedNote"
                 )
             }
 

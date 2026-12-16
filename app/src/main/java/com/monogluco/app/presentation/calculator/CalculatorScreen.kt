@@ -10,11 +10,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +57,11 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.SouthEast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -106,6 +114,7 @@ import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.CommonFoodItem
 import com.monogluco.app.domain.model.CommonFoodsCatalog
 import com.monogluco.app.domain.model.DayTimeSlot
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.PortionSize
@@ -139,6 +148,7 @@ fun CalculatorScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var showFoodCatalogDialog by rememberSaveable { mutableStateOf(false) }
     val hasDraftData = state.glucoseInput.isNotEmpty() ||
+        state.selectedTrend != null ||
         state.selectedMeals.isNotEmpty() ||
         state.totalExtraUnits > 0.0 ||
         state.isExercisePlanned
@@ -237,9 +247,11 @@ fun CalculatorScreen(
                 )
             }
 
-            // PASO 1: Glucemia actual
+            // PASO 1: Glucemia actual + flecha de tendencia del sensor
             GlucoseInputStepCard(
                 glucoseInput = state.glucoseInput,
+                selectedTrend = state.selectedTrend,
+                trendAdjustmentEnabled = state.parameters.trendAdjustmentEnabled,
                 normalMin = state.parameters.normalRangeMinMgDl,
                 normalMax = state.parameters.normalRangeMaxMgDl,
                 target = state.parameters.targetGlucoseMgDl,
@@ -247,6 +259,7 @@ fun CalculatorScreen(
                 carbRatio = state.parameters.carbRatioGramsPerUnit,
                 onGlucoseChanged = viewModel::onGlucoseChanged,
                 onClear = viewModel::onClearGlucose,
+                onSelectTrend = viewModel::onSelectTrend,
                 hasDraftData = hasDraftData,
                 onResetAll = {
                     viewModel.onResetDraft()
@@ -477,6 +490,8 @@ private fun StepNumberBadge(number: String) {
 @Composable
 private fun GlucoseInputStepCard(
     glucoseInput: String,
+    selectedTrend: GlucoseTrend?,
+    trendAdjustmentEnabled: Boolean,
     normalMin: Int,
     normalMax: Int,
     target: Int,
@@ -484,6 +499,7 @@ private fun GlucoseInputStepCard(
     carbRatio: Int,
     onGlucoseChanged: (String) -> Unit,
     onClear: () -> Unit,
+    onSelectTrend: (GlucoseTrend) -> Unit,
     hasDraftData: Boolean,
     onResetAll: () -> Unit,
     onDone: () -> Unit
@@ -600,6 +616,14 @@ private fun GlucoseInputStepCard(
                 )
             )
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            TrendArrowSelector(
+                selectedTrend = selectedTrend,
+                trendAdjustmentEnabled = trendAdjustmentEnabled,
+                onSelectTrend = onSelectTrend
+            )
+
             Spacer(modifier = Modifier.height(10.dp))
 
             FlowRow(
@@ -610,6 +634,103 @@ private fun GlucoseInputStepCard(
                 MiniInfoChip("Rango $normalMin–$normalMax")
                 MiniInfoChip("Meta $target")
                 MiniInfoChip("1 U = -$isf / ${carbRatio}g")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendArrowSelector(
+    selectedTrend: GlucoseTrend?,
+    trendAdjustmentEnabled: Boolean,
+    onSelectTrend: (GlucoseTrend) -> Unit
+) {
+    val safe = safeStatusColors()
+    val warning = warningStatusColors()
+    val danger = dangerStatusColors()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Tendencia del sensor (opcional)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (trendAdjustmentEnabled) "Ajusta dosis" else "Solo consejos",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            GlucoseTrend.entries.forEach { trend ->
+                val isSelected = selectedTrend == trend
+                val (selectedBg, selectedAccent) = when (trend) {
+                    GlucoseTrend.FALLING_FAST -> danger.container to danger.accent
+                    GlucoseTrend.FALLING, GlucoseTrend.RISING_FAST -> warning.container to warning.accent
+                    GlucoseTrend.STABLE -> safe.container to safe.accent
+                    GlucoseTrend.RISING -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+                }
+                val icon = when (trend) {
+                    GlucoseTrend.RISING_FAST -> Icons.Rounded.ArrowUpward
+                    GlucoseTrend.RISING -> Icons.Rounded.NorthEast
+                    GlucoseTrend.STABLE -> Icons.AutoMirrored.Rounded.ArrowForward
+                    GlucoseTrend.FALLING -> Icons.Rounded.SouthEast
+                    GlucoseTrend.FALLING_FAST -> Icons.Rounded.ArrowDownward
+                }
+
+                Surface(
+                    onClick = { onSelectTrend(trend) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .semantics {
+                            contentDescription = "${trend.label} (${trend.symbol})"
+                        },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) selectedBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.6.dp else 1.dp,
+                        color = if (isSelected) selectedAccent else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = "${trend.label} (${trend.symbol})",
+                            tint = if (isSelected) selectedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectedTrend != null) {
+            val (pillBg, pillFg) = when (selectedTrend) {
+                GlucoseTrend.FALLING_FAST -> danger.container to danger.accent
+                GlucoseTrend.FALLING, GlucoseTrend.RISING_FAST -> warning.container to warning.accent
+                GlucoseTrend.STABLE -> safe.container to safe.accent
+                GlucoseTrend.RISING -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = pillBg
+            ) {
+                Text(
+                    text = "${selectedTrend.symbol} ${selectedTrend.label} · ${selectedTrend.rateDescription}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = pillFg,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
             }
         }
     }
@@ -697,7 +818,9 @@ private fun MealsStepCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     availableMeals.chunked(2).forEach { rowMeals ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             rowMeals.forEach { meal ->
@@ -708,7 +831,9 @@ private fun MealsStepCard(
                                     baseUnits = baseUnits,
                                     isSelected = isSelected,
                                     onClick = { onToggleMeal(meal) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
                                 )
                             }
                             if (rowMeals.size == 1) {
@@ -1139,41 +1264,51 @@ private fun MealTileCard(
             color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .heightIn(min = 66.dp)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = meal.emoji, fontSize = 20.sp)
-            }
-            Spacer(modifier = Modifier.width(9.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = meal.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "+${UnitsFormatter.format(baseUnits)} U · Mediana",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = meal.emoji, fontSize = 18.sp)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = meal.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.5.sp,
+                            lineHeight = 16.5.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "+${UnitsFormatter.format(baseUnits)} U · Mediana",
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (isSelected) {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(18.dp)
                         .clip(CircleShape)
                         .background(RosePrimary),
                     contentAlignment = Alignment.Center
@@ -1182,7 +1317,7 @@ private fun MealTileCard(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Seleccionada",
                         tint = Color.White,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
@@ -1718,6 +1853,29 @@ private fun ResultSummaryCard(
                                     value = "-${UnitsFormatter.format(result.activeInsulinSubtractedUnits)} U"
                                 )
                             }
+                            val trend = result.glucoseTrend
+                            if (trend != null && trend != GlucoseTrend.STABLE) {
+                                when {
+                                    abs(result.trendAdjustmentUnits) >= 0.01 -> {
+                                        BreakdownRow(
+                                            label = "Por tendencia (${trend.symbol} ${trend.label})",
+                                            value = signedUnits(result.trendAdjustmentUnits)
+                                        )
+                                    }
+                                    result.isTrendUpwardBlockedByIob -> {
+                                        BreakdownRow(
+                                            label = "Tendencia (${trend.symbol})",
+                                            value = "Sin extra por IOB"
+                                        )
+                                    }
+                                    else -> {
+                                        BreakdownRow(
+                                            label = "Tendencia (${trend.symbol} ${trend.label})",
+                                            value = "Solo aviso"
+                                        )
+                                    }
+                                }
+                            }
                             if (result.exerciseDiscountUnits > 0.0) {
                                 BreakdownRow(
                                     label = "Descuento por actividad física",
@@ -1736,6 +1894,28 @@ private fun ResultSummaryCard(
                                 BreakdownRow(
                                     label = "Redondeo ($penStepLabel)",
                                     value = "${UnitsFormatter.format(result.unroundedTotalUnits)} → ${UnitsFormatter.format(result.suggestedUnits)} U"
+                                )
+                            }
+                        }
+                    }
+
+                    if (result.isImpendingHypoglycemia) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = warning.container,
+                            border = BorderStroke(1.dp, warning.accent.copy(alpha = 0.4f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = warning.accent)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Tendencia en baja cerca de tu mínimo: confirmá con pinchazo si sentís síntomas y evitá quedar baja.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = warning.content
                                 )
                             }
                         }

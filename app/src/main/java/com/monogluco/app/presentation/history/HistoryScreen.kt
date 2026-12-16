@@ -899,11 +899,13 @@ private fun HistoryRecordCard(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val trendSuffix = record.glucoseTrend?.let { " ${it.symbol}" }.orEmpty()
                     Text(
-                        text = "${record.glucoseMgDl}",
+                        text = "${record.glucoseMgDl}$trendSuffix",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = badgeFg
+                        color = badgeFg,
+                        maxLines = 1
                     )
                     Text(
                         text = "mg/dL",
