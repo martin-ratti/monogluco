@@ -37,7 +37,8 @@ data class InsulinParametersDto(
     val basalReminderHour: Int = 22,
     val basalReminderMinute: Int = 0,
     val postMealReminderEnabled: Boolean = false,
-    val themeMode: String = AppThemeMode.SYSTEM.name
+    val themeMode: String = AppThemeMode.SYSTEM.name,
+    val patientName: String = ""
 )
 
 @Serializable
@@ -103,7 +104,8 @@ fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
     basalReminderHour = basalReminderHour,
     basalReminderMinute = basalReminderMinute,
     postMealReminderEnabled = postMealReminderEnabled,
-    themeMode = runCatching { AppThemeMode.valueOf(themeMode) }.getOrDefault(AppThemeMode.SYSTEM)
+    themeMode = runCatching { AppThemeMode.valueOf(themeMode) }.getOrDefault(AppThemeMode.SYSTEM),
+    patientName = patientName
 )
 
 fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
@@ -132,7 +134,8 @@ fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
     basalReminderHour = basalReminderHour,
     basalReminderMinute = basalReminderMinute,
     postMealReminderEnabled = postMealReminderEnabled,
-    themeMode = themeMode.name
+    themeMode = themeMode.name,
+    patientName = patientName
 )
 
 fun MealPresetDto.toDomain(): MealPreset = MealPreset(

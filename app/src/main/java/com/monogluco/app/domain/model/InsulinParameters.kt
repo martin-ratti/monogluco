@@ -56,7 +56,8 @@ data class InsulinParameters(
     val basalReminderHour: Int = 22,
     val basalReminderMinute: Int = 0,
     val postMealReminderEnabled: Boolean = false,
-    val themeMode: AppThemeMode = AppThemeMode.SYSTEM
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val patientName: String = ""
 ) {
     fun effectiveForSlot(slot: DayTimeSlot): InsulinParameters {
         if (!useTimeSlotParameters) return this

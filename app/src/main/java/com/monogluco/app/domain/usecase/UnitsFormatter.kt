@@ -19,6 +19,19 @@ object UnitsFormatter {
         }
     }
 
+    /**
+     * Formatea unidades de forma compacta (máximo 1 decimal, sin ".0") para tarjetas y listas visuales.
+     */
+    fun formatCompact(units: Double): String {
+        val cleaned = if (abs(units) < 0.05) 0.0 else round(units * 10.0) / 10.0
+        val asInt = cleaned.toInt()
+        return if (abs(cleaned - asInt) < 0.05) {
+            asInt.toString()
+        } else {
+            cleaned.toString()
+        }
+    }
+
     fun unitWord(units: Double): String {
         return if (abs(units - 1.0) < 0.005) "unidad" else "unidades"
     }

@@ -11,6 +11,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.floor
 import kotlin.math.round
+import kotlin.math.sqrt
 
 class CalculateHistoryStatsUseCase {
 
@@ -70,8 +71,30 @@ class CalculateHistoryStatsUseCase {
             }
         }
 
-        val avgGlucose = floor((sumGlucose.toDouble() / total) + 0.5).toInt()
+        val meanExact = sumGlucose.toDouble() / total
+        val avgGlucose = floor(meanExact + 0.5).toInt()
         val (lowPct, inRangePct, highPct) = distributePercentagesHamilton(lowCount, inRangeCount, highCount, total)
+
+        val (stdDevMgDl, cvPercent) = if (total >= MIN_CONTROLS_FOR_VARIABILITY) {
+            val variance = sortedDesc.sumOf { rec ->
+                val diff = rec.glucoseMgDl - meanExact
+                diff * diff
+            } / total
+            val sdExact = sqrt(variance)
+            val roundedSd = floor(sdExact + 0.5).toInt()
+            val roundedCv = if (meanExact > 0.0) floor(((sdExact / meanExact) * 100.0) + 0.5).toInt() else 0
+            roundedSd to roundedCv
+        } else {
+            null to null
+        }
+
+        // GMI (Bergenstal et al., 2018): solo se estima con al menos 14 controles en el período
+        val estimatedGmi = if (total >= MIN_CONTROLS_FOR_GMI) {
+            val rawGmi = 3.31 + (0.02392 * meanExact)
+            floor((rawGmi * 10.0) + 0.5) / 10.0
+        } else {
+            null
+        }
 
         val momentPatterns = HistoryDayMoment.entries.map { moment ->
             val list = byMoment[moment].orEmpty()
@@ -97,7 +120,16 @@ class CalculateHistoryStatsUseCase {
         val chartPoints = sortedDesc
             .take(MAX_CHART_POINTS)
             .asReversed()
-            .map { GlucoseChartPoint(timestampEpochMillis = it.timestampEpochMillis, glucoseMgDl = it.glucoseMgDl) }
+            .map {
+                GlucoseChartPoint(
+                    timestampEpochMillis = it.timestampEpochMillis,
+                    glucoseMgDl = it.glucoseMgDl,
+                    appliedUnits = it.appliedUnits,
+                    mealSummary = it.mealSummary,
+                    glucoseTrend = it.glucoseTrend,
+                    hadExerciseAdjustment = it.hadExerciseAdjustment
+                )
+            }
 
         return HistoryStats(
             totalControls = total,
@@ -110,6 +142,9 @@ class CalculateHistoryStatsUseCase {
             highPercent = highPct,
             totalAppliedUnits = round(sumUnits * 10.0) / 10.0,
             currentInRangeStreak = streak,
+            glucoseStdDevMgDl = stdDevMgDl,
+            glucoseCvPercent = cvPercent,
+            estimatedGmiPercent = estimatedGmi,
             momentPatterns = momentPatterns,
             chartPoints = chartPoints
         )
@@ -141,8 +176,10 @@ class CalculateHistoryStatsUseCase {
         return Triple(floored[0], floored[1], floored[2])
     }
 
-    private companion object {
-        const val MILLIS_PER_DAY = 86_400_000L
-        const val MAX_CHART_POINTS = 40
+    companion object {
+        private const val MILLIS_PER_DAY = 86_400_000L
+        private const val MAX_CHART_POINTS = 40
+        const val MIN_CONTROLS_FOR_VARIABILITY = 3
+        const val MIN_CONTROLS_FOR_GMI = 14
     }
 }
