@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.round
 
@@ -46,7 +47,14 @@ private data class DraftInputs(
     val manualExtraUnits: Double = 0.0,
     val isExtraSectionExpanded: Boolean = false,
     val isExercisePlanned: Boolean = false,
-    val manualTimeSlotOverride: DayTimeSlot? = null
+    val manualTimeSlotOverride: DayTimeSlot? = null,
+    val overrideCreatedSlot: DayTimeSlot? = null
+)
+
+private data class LastRegisteredSnapshot(
+    val recordId: String,
+    val previousDraft: DraftInputs,
+    val scheduledPostDoseReminder: Boolean
 )
 
 class CalculatorViewModel(
@@ -64,6 +72,10 @@ class CalculatorViewModel(
 ) : ViewModel() {
 
     private val draftInputs = MutableStateFlow(DraftInputs())
+    private val timeTick = MutableStateFlow(0L)
+    private var lastRegisteredSnapshot: LastRegisteredSnapshot? = null
+    @Volatile
+    private var latestRecordIds: Set<String> = emptySet()
 
     private val _effects = MutableSharedFlow<CalculatorEffect>()
     val effects: SharedFlow<CalculatorEffect> = _effects.asSharedFlow()
@@ -73,22 +85,47 @@ class CalculatorViewModel(
         doseHistoryRepository.observeHistory(),
         settingsRepository.observeParameters()
     ) { history, baseParams ->
-        history to calculateHistoryStatsUseCase(records = history, params = baseParams).currentInRangeStreak
+        latestRecordIds = history.mapTo(HashSet(history.size)) { it.id }
+        history to calculateHistoryStatsUseCase(
+            records = history,
+            params = baseParams,
+            zoneId = zoneId
+        ).currentInRangeStreak
     }
         .distinctUntilChanged()
         .flowOn(computationDispatcher)
+
+    private val basalAndTimerFlow = combine(
+        doseHistoryRepository.observeLastBasalTimestamp(),
+        doseHistoryRepository.observeHypoTimerEndMillis(),
+        timeTick
+    ) { lastBasal, hypoTimerEnd, _ ->
+        lastBasal to hypoTimerEnd
+    }
 
     val uiState: StateFlow<CalculatorUiState> = combine(
         draftInputs,
         settingsRepository.observeParameters(),
         mealPresetRepository.observeMeals(),
         historyStreakFlow,
-        doseHistoryRepository.observeLastBasalTimestamp()
-    ) { draft, baseParams, meals, historyAndStreak, lastBasalMillis ->
+        basalAndTimerFlow
+    ) { draft, baseParams, meals, historyAndStreak, basalAndTimer ->
         val (history, inRangeStreak) = historyAndStreak
+        val (lastBasalMillis, rawHypoTimerEnd) = basalAndTimer
         val now = clockMillis()
         val currentHour = Instant.ofEpochMilli(now).atZone(zoneId).hour
-        val activeSlot = draft.manualTimeSlotOverride ?: DayTimeSlot.fromHour(currentHour)
+        val autoSlot = DayTimeSlot.fromHour(currentHour)
+
+        // Si el usuario eligió una franja manualmente, expira automáticamente cuando el reloj cambia de franja
+        val effectiveOverride = if (draft.manualTimeSlotOverride != null &&
+            (draft.overrideCreatedSlot == null || draft.overrideCreatedSlot == autoSlot)
+        ) {
+            draft.manualTimeSlotOverride
+        } else {
+            null
+        }
+        val activeSlot = effectiveOverride ?: autoSlot
+        val isSlotOverridden = effectiveOverride != null && effectiveOverride != autoSlot
         val effectiveParams = baseParams.effectiveForSlot(activeSlot)
 
         val activeInsulin = if (effectiveParams.activeInsulinEnabled) {
@@ -112,7 +149,7 @@ class CalculatorViewModel(
             catalogUnits +
             draft.manualExtraUnits
 
-        val extraLabel = buildList {
+        val extraLabels = buildList {
             if (draft.selectedQuickExtra != QuickExtraOption.NONE) {
                 add(draft.selectedQuickExtra.title)
             }
@@ -120,13 +157,13 @@ class CalculatorViewModel(
             if (draft.manualExtraUnits > 0.0 && isEmpty()) {
                 add("el ajuste extra")
             }
-        }.joinToString(" y ").ifBlank { null }
+        }
 
         val calculation = calculateBolusUseCase(
             glucoseInput = draft.glucoseInput,
             selectedMeals = syncedSelected,
             manualExtraUnits = combinedExtraUnits,
-            extraFoodLabel = extraLabel,
+            extraFoodLabels = extraLabels,
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
             inRangeStreak = inRangeStreak,
@@ -134,6 +171,7 @@ class CalculatorViewModel(
         )
 
         val (basalToday, basalLabel) = evaluateBasalToday(lastBasalMillis, now, zoneId)
+        val activeHypoEnd = rawHypoTimerEnd?.takeIf { it > now }
 
         CalculatorUiState(
             glucoseInput = draft.glucoseInput,
@@ -146,16 +184,22 @@ class CalculatorViewModel(
             isExercisePlanned = draft.isExercisePlanned,
             activeInsulinUnits = activeInsulin,
             activeTimeSlot = activeSlot,
+            isTimeSlotOverridden = isSlotOverridden,
             parameters = effectiveParams,
             calculation = calculation,
             isBasalAppliedToday = basalToday,
-            lastBasalTimeLabel = basalLabel
+            lastBasalTimeLabel = basalLabel,
+            hypoTimerEndEpochMillis = activeHypoEnd
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CalculatorUiState()
     )
+
+    fun onTimeTick() {
+        timeTick.value = clockMillis()
+    }
 
     fun onGlucoseChanged(raw: String) {
         val filtered = raw.filter { it.isDigit() }.take(4)
@@ -167,7 +211,20 @@ class CalculatorViewModel(
     }
 
     fun onSelectTimeSlot(slot: DayTimeSlot) {
-        draftInputs.update { it.copy(manualTimeSlotOverride = slot) }
+        val currentAutoSlot = DayTimeSlot.fromHour(
+            Instant.ofEpochMilli(clockMillis()).atZone(zoneId).hour
+        )
+        draftInputs.update {
+            if (slot == currentAutoSlot) {
+                it.copy(manualTimeSlotOverride = null, overrideCreatedSlot = null)
+            } else {
+                it.copy(manualTimeSlotOverride = slot, overrideCreatedSlot = currentAutoSlot)
+            }
+        }
+    }
+
+    fun onClearTimeSlotOverride() {
+        draftInputs.update { it.copy(manualTimeSlotOverride = null, overrideCreatedSlot = null) }
     }
 
     fun onToggleMeal(meal: MealPreset) {
@@ -256,9 +313,7 @@ class CalculatorViewModel(
     }
 
     fun onResetDraft() {
-        draftInputs.update {
-            DraftInputs(manualTimeSlotOverride = it.manualTimeSlotOverride)
-        }
+        draftInputs.value = DraftInputs()
     }
 
     fun onRegisterDose(customAppliedUnits: Double? = null, note: String = "") {
@@ -282,8 +337,9 @@ class CalculatorViewModel(
         }.ifEmpty { listOf("Solo corrección") }.joinToString(", ")
 
         val now = clockMillis()
+        val recordId = generateUniqueDoseId(now)
         val record = DoseRecord(
-            id = "dose_$now",
+            id = recordId,
             timestampEpochMillis = now,
             glucoseMgDl = result.glucoseMgDl,
             mealSummary = mealText,
@@ -294,25 +350,120 @@ class CalculatorViewModel(
             note = note.trim()
         )
 
+        val draftSnapshot = draftInputs.value
+        val shouldSchedulePostDose = state.parameters.postMealReminderEnabled && record.appliedUnits > 0.0
+
         viewModelScope.launch {
             doseHistoryRepository.addRecord(record)
-            if (state.parameters.postMealReminderEnabled && record.appliedUnits > 0.0) {
+            if (shouldSchedulePostDose) {
                 reminderScheduler.schedulePostDoseReminder(delayMinutes = 120)
             }
             if (!state.parameters.isVoiceMuted) {
                 voicePlayer.speak(result)
             }
+            lastRegisteredSnapshot = LastRegisteredSnapshot(
+                recordId = record.id,
+                previousDraft = draftSnapshot,
+                scheduledPostDoseReminder = shouldSchedulePostDose
+            )
             draftInputs.value = DraftInputs()
-            val reminderNote = if (state.parameters.postMealReminderEnabled && record.appliedUnits > 0.0) {
-                " · Te aviso en 2 hs para controlarte"
+            val reminderNote = if (shouldSchedulePostDose) {
+                " · Te aviso en 2 hs"
             } else {
                 ""
             }
             _effects.emit(
-                CalculatorEffect.ShowMessage(
-                    "Registro guardado (${UnitsFormatter.format(record.appliedUnits)} ${UnitsFormatter.unitWord(record.appliedUnits)})$reminderNote"
+                CalculatorEffect.ShowUndoableSave(
+                    message = "Registro guardado (${UnitsFormatter.format(record.appliedUnits)} ${UnitsFormatter.unitWord(record.appliedUnits)})$reminderNote",
+                    recordId = record.id
                 )
             )
+        }
+    }
+
+    fun onRegisterHypoglycemia(startFifteenMinTimer: Boolean) {
+        val state = uiState.value
+        val result = state.calculation
+        if (result !is BolusCalculationResult.HypoglycemiaAlert) return
+
+        val now = clockMillis()
+        val recordId = generateUniqueDoseId(now)
+        val record = DoseRecord(
+            id = recordId,
+            timestampEpochMillis = now,
+            glucoseMgDl = result.glucoseMgDl,
+            mealSummary = "Alerta de hipoglucemia (0 U)",
+            correctionUnits = 0.0,
+            mealUnits = 0.0,
+            appliedUnits = 0.0,
+            hadExerciseAdjustment = false,
+            note = if (startFifteenMinTimer) "Rescate 15 g · control en 15 min" else ""
+        )
+        val draftSnapshot = draftInputs.value
+
+        viewModelScope.launch {
+            doseHistoryRepository.addRecord(record)
+            if (startFifteenMinTimer) {
+                val targetMillis = now + HYPO_RECHECK_DELAY_MILLIS
+                doseHistoryRepository.setHypoTimerEndMillis(targetMillis)
+                reminderScheduler.scheduleHypoRecheckReminder(targetMillis)
+                lastRegisteredSnapshot = null
+                draftInputs.update { it.copy(glucoseInput = "") }
+                _effects.emit(
+                    CalculatorEffect.ShowMessage("Baja guardada (0 U) · Te aviso en 15 minutos para volver a medirte")
+                )
+            } else {
+                lastRegisteredSnapshot = LastRegisteredSnapshot(
+                    recordId = record.id,
+                    previousDraft = draftSnapshot,
+                    scheduledPostDoseReminder = false
+                )
+                draftInputs.update { it.copy(glucoseInput = "") }
+                _effects.emit(
+                    CalculatorEffect.ShowUndoableSave(
+                        message = "Baja guardada en el historial (0 U)",
+                        recordId = record.id
+                    )
+                )
+            }
+        }
+    }
+
+    fun onCancelHypoTimer() {
+        viewModelScope.launch {
+            doseHistoryRepository.setHypoTimerEndMillis(null)
+            reminderScheduler.cancelHypoRecheckReminder()
+        }
+    }
+
+    fun onHypoTimerExpired() {
+        viewModelScope.launch {
+            doseHistoryRepository.setHypoTimerEndMillis(null)
+            timeTick.value = clockMillis()
+        }
+    }
+
+    fun onUndoLastDose(recordId: String) {
+        val snapshot = lastRegisteredSnapshot ?: return
+        if (snapshot.recordId != recordId) return
+        lastRegisteredSnapshot = null
+
+        viewModelScope.launch {
+            doseHistoryRepository.deleteRecord(recordId)
+            if (snapshot.scheduledPostDoseReminder) {
+                reminderScheduler.cancelPostDoseReminder()
+            }
+            draftInputs.value = snapshot.previousDraft
+            _effects.emit(CalculatorEffect.ShowMessage("Registro deshecho"))
+        }
+    }
+
+    private fun generateUniqueDoseId(now: Long): String {
+        val baseId = "dose_$now"
+        return if (baseId in latestRecordIds) {
+            "${baseId}_${UUID.randomUUID().toString().take(6)}"
+        } else {
+            baseId
         }
     }
 
@@ -333,5 +484,6 @@ class CalculatorViewModel(
 
     private companion object {
         val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        const val HYPO_RECHECK_DELAY_MILLIS = 15 * 60_000L
     }
 }

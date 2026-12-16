@@ -27,20 +27,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.monogluco.app.domain.model.InsulinParameterValidator
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
-import com.monogluco.app.presentation.theme.RoseOutline
-import com.monogluco.app.presentation.theme.RosePrimary
-import com.monogluco.app.presentation.theme.RosePrimaryDark
-import com.monogluco.app.presentation.theme.SakuraContainer
 
 @Composable
 fun OnboardingScreen(
@@ -55,12 +52,12 @@ fun OnboardingScreen(
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var minNormalText by remember { mutableStateOf(initialParameters.normalRangeMinMgDl.toString()) }
-    var maxNormalText by remember { mutableStateOf(initialParameters.normalRangeMaxMgDl.toString()) }
-    var targetText by remember { mutableStateOf(initialParameters.targetGlucoseMgDl.toString()) }
-    var isfText by remember { mutableStateOf(initialParameters.sensitivityFactorMgDlPerUnit.toString()) }
-    var carbRatioText by remember { mutableStateOf(initialParameters.carbRatioGramsPerUnit.toString()) }
-    var selectedPenStep by remember { mutableStateOf(initialParameters.penStepUnits) }
+    var minNormalText by rememberSaveable { mutableStateOf(initialParameters.normalRangeMinMgDl.toString()) }
+    var maxNormalText by rememberSaveable { mutableStateOf(initialParameters.normalRangeMaxMgDl.toString()) }
+    var targetText by rememberSaveable { mutableStateOf(initialParameters.targetGlucoseMgDl.toString()) }
+    var isfText by rememberSaveable { mutableStateOf(initialParameters.sensitivityFactorMgDlPerUnit.toString()) }
+    var carbRatioText by rememberSaveable { mutableStateOf(initialParameters.carbRatioGramsPerUnit.toString()) }
+    var selectedPenStep by rememberSaveable { mutableStateOf(initialParameters.penStepUnits) }
 
     val minNormal = minNormalText.toIntOrNull()
     val maxNormal = maxNormalText.toIntOrNull()
@@ -68,25 +65,17 @@ fun OnboardingScreen(
     val isf = isfText.toIntOrNull()
     val carbRatio = carbRatioText.toIntOrNull()
 
-    val validationError: String? = when {
-        minNormal == null || maxNormal == null || target == null || isf == null || carbRatio == null ->
-            "Completá todos los campos numéricos para arrancar."
-        minNormal < 50 || minNormal > 140 ->
-            "El mínimo normal debería estar entre 50 y 140 mg/dL."
-        maxNormal <= minNormal ->
-            "El máximo del rango normal tiene que ser mayor que el mínimo."
-        target < 80 || target > 240 ->
-            "El valor objetivo debería estar entre 80 y 240 mg/dL."
-        isf < 5 ->
-            "Indicá cuánto te baja 1 unidad de insulina (al menos 5 mg/dL)."
-        carbRatio < 1 ->
-            "Indicá cuántos gramos de carbohidratos cubre 1 unidad."
-        else -> null
-    }
+    val validationError: String? = InsulinParameterValidator.validateCore(
+        minNormal = minNormal,
+        maxNormal = maxNormal,
+        target = target,
+        isf = isf,
+        carbRatio = carbRatio
+    )
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = RosePrimary,
-        unfocusedBorderColor = RoseOutline
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline
     )
 
     Scaffold(

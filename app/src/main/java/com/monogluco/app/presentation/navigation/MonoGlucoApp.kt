@@ -73,7 +73,8 @@ fun MonoGlucoApp(container: AppContainer) {
         factory = simpleFactory {
             SettingsViewModel(
                 settingsRepository = container.settingsRepository,
-                reminderScheduler = container.reminderScheduler
+                reminderScheduler = container.reminderScheduler,
+                backupManager = container.backupManager
             )
         }
     )

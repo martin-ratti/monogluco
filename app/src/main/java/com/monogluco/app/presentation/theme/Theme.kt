@@ -15,6 +15,72 @@ import androidx.core.view.WindowCompat
 
 val LocalIsDarkTheme = compositionLocalOf { false }
 
+data class SemanticStatusColors(
+    val container: Color,
+    val content: Color,
+    val accent: Color
+)
+
+@Composable
+fun safeStatusColors(): SemanticStatusColors = if (LocalIsDarkTheme.current) {
+    SemanticStatusColors(
+        container = Color(0xFF134E3A),
+        content = Color(0xFFD1FAE5),
+        accent = Color(0xFF6EE7B7)
+    )
+} else {
+    SemanticStatusColors(
+        container = SafeGreenContainer,
+        content = Color(0xFF065F46),
+        accent = SafeGreen
+    )
+}
+
+@Composable
+fun warningStatusColors(): SemanticStatusColors = if (LocalIsDarkTheme.current) {
+    SemanticStatusColors(
+        container = Color(0xFF422C12),
+        content = Color(0xFFFFE4B5),
+        accent = Color(0xFFFFB74D)
+    )
+} else {
+    SemanticStatusColors(
+        container = WarningAmberContainer,
+        content = Color(0xFF5A3700),
+        accent = WarningAmber
+    )
+}
+
+@Composable
+fun dangerStatusColors(): SemanticStatusColors = if (LocalIsDarkTheme.current) {
+    SemanticStatusColors(
+        container = Color(0xFF4F191E),
+        content = Color(0xFFFFDAD6),
+        accent = Color(0xFFFF8A80)
+    )
+} else {
+    SemanticStatusColors(
+        container = DangerRedContainer,
+        content = Color(0xFF7F1D1D),
+        accent = DangerRed
+    )
+}
+
+@Composable
+fun highDoseStatusColors(): SemanticStatusColors = if (LocalIsDarkTheme.current) {
+    SemanticStatusColors(
+        container = Color(0xFF5C1535),
+        content = Color(0xFFFFD8E6),
+        accent = RoseBright
+    )
+} else {
+    SemanticStatusColors(
+        container = DoseRoseContainer,
+        content = RosePrimaryDark,
+        accent = DoseRose
+    )
+}
+
 private val LightColorScheme = lightColorScheme(
     primary = RosePrimary,
     onPrimary = Color.White,

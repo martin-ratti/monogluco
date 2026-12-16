@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Immutable
 data class MealsUiState(
@@ -51,8 +52,16 @@ class MealsViewModel(
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return
 
+        val mealId = existingId ?: run {
+            val baseId = "meal_${clockMillis()}"
+            if (uiState.value.meals.any { it.id == baseId }) {
+                "${baseId}_${UUID.randomUUID().toString().take(6)}"
+            } else {
+                baseId
+            }
+        }
         val meal = MealPreset(
-            id = existingId ?: "meal_${clockMillis()}",
+            id = mealId,
             name = trimmedName,
             emoji = emoji.trim().ifEmpty { "🍽️" },
             inputMode = inputMode,

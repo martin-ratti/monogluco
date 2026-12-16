@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 @Immutable
 data class HistoryUiState(
@@ -30,24 +31,28 @@ class HistoryViewModel(
     private val doseHistoryRepository: DoseHistoryRepository,
     settingsRepository: SettingsRepository,
     private val calculateHistoryStatsUseCase: CalculateHistoryStatsUseCase,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val zoneId: ZoneId = ZoneId.systemDefault()
 ) : ViewModel() {
 
     private val selectedPeriod = MutableStateFlow(HistoryPeriodFilter.DAYS_7)
+    private val timeTick = MutableStateFlow(0L)
 
     val uiState: StateFlow<HistoryUiState> = combine(
         doseHistoryRepository.observeHistory(),
         doseHistoryRepository.observeLastBasalTimestamp(),
         settingsRepository.observeParameters(),
-        selectedPeriod
-    ) { allRecords, lastBasal, params, period ->
+        selectedPeriod,
+        timeTick
+    ) { allRecords, lastBasal, params, period, _ ->
         val now = clockMillis()
         val filtered = calculateHistoryStatsUseCase.filterRecords(allRecords, period, now)
         val stats = calculateHistoryStatsUseCase(
             records = allRecords,
             params = params,
             period = period,
-            nowEpochMillis = now
+            nowEpochMillis = now,
+            zoneId = zoneId
         )
         HistoryUiState(
             records = filtered,
@@ -62,8 +67,29 @@ class HistoryViewModel(
         initialValue = HistoryUiState()
     )
 
+    fun onTimeTick() {
+        timeTick.value = clockMillis()
+    }
+
     fun onPeriodSelected(period: HistoryPeriodFilter) {
         selectedPeriod.value = period
+    }
+
+    fun updateRecord(updated: DoseRecord) {
+        val sanitized = updated.copy(
+            glucoseMgDl = updated.glucoseMgDl.coerceIn(20, 600),
+            appliedUnits = updated.appliedUnits.coerceIn(0.0, 60.0),
+            note = updated.note.trim()
+        )
+        viewModelScope.launch {
+            doseHistoryRepository.updateRecord(sanitized)
+        }
+    }
+
+    fun restoreRecord(record: DoseRecord) {
+        viewModelScope.launch {
+            doseHistoryRepository.addRecord(record)
+        }
     }
 
     fun deleteRecord(id: String) {

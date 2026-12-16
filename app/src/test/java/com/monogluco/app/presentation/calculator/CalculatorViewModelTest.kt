@@ -2,6 +2,7 @@ package com.monogluco.app.presentation.calculator
 
 import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.CommonFoodsCatalog
+import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.InsulinParameters
@@ -217,6 +218,129 @@ class CalculatorViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `registering hypoglycemia saves 0 U record and schedules 15-minute recheck timer`() = runTest {
+        val historyRepo = FakeDoseHistoryRepository()
+        val scheduler = FakeReminderScheduler()
+        val now = 1_765_100_000_000L
+
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = scheduler,
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { now },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        viewModel.onGlucoseChanged("64")
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.calculation is BolusCalculationResult.HypoglycemiaAlert)
+
+        viewModel.onRegisterHypoglycemia(startFifteenMinTimer = true)
+        advanceUntilIdle()
+
+        val saved = historyRepo.records.value.single()
+        assertEquals(64, saved.glucoseMgDl)
+        assertEquals(0.0, saved.appliedUnits, 0.001)
+        assertEquals(now + 15 * 60_000L, scheduler.lastHypoTriggerAtMillis)
+        assertEquals(now + 15 * 60_000L, viewModel.uiState.value.hypoTimerEndEpochMillis)
+
+        viewModel.onCancelHypoTimer()
+        advanceUntilIdle()
+        assertEquals(null, scheduler.lastHypoTriggerAtMillis)
+        assertEquals(null, viewModel.uiState.value.hypoTimerEndEpochMillis)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `undoing last dose deletes record, cancels post-dose reminder and restores draft`() = runTest {
+        val historyRepo = FakeDoseHistoryRepository()
+        val scheduler = FakeReminderScheduler()
+        val now = 1_765_100_000_000L
+
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(InsulinParameters(postMealReminderEnabled = true)),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = scheduler,
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { now },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        viewModel.onGlucoseChanged("220")
+        viewModel.onToggleMeal(DefaultMeals.list.first())
+        advanceUntilIdle()
+
+        viewModel.onRegisterDose()
+        advanceUntilIdle()
+        val savedId = historyRepo.records.value.single().id
+        assertEquals(120, scheduler.lastPostDoseDelayMinutes)
+        assertEquals("", viewModel.uiState.value.glucoseInput)
+
+        viewModel.onUndoLastDose(savedId)
+        advanceUntilIdle()
+        assertTrue(historyRepo.records.value.isEmpty())
+        assertEquals(null, scheduler.lastPostDoseDelayMinutes)
+        assertEquals("220", viewModel.uiState.value.glucoseInput)
+        assertEquals(1, viewModel.uiState.value.selectedMeals.size)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `resetting draft clears manual time slot override`() = runTest {
+        // 10:00 UTC -> MORNING automáticamente
+        val morningUtc = 1_765_792_800_000L
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(InsulinParameters(useTimeSlotParameters = true)),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = FakeDoseHistoryRepository(),
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { morningUtc },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        advanceUntilIdle()
+        assertEquals(DayTimeSlot.MORNING, viewModel.uiState.value.activeTimeSlot)
+
+        viewModel.onSelectTimeSlot(DayTimeSlot.NIGHT)
+        advanceUntilIdle()
+        assertEquals(DayTimeSlot.NIGHT, viewModel.uiState.value.activeTimeSlot)
+        assertTrue(viewModel.uiState.value.isTimeSlotOverridden)
+
+        viewModel.onResetDraft()
+        advanceUntilIdle()
+        assertEquals(DayTimeSlot.MORNING, viewModel.uiState.value.activeTimeSlot)
+        assertFalse(viewModel.uiState.value.isTimeSlotOverridden)
+
+        collectJob.cancel()
+    }
 }
 
 internal class FakeSettingsRepository(
@@ -232,11 +356,14 @@ internal class FakeSettingsRepository(
 internal class FakeReminderScheduler : ReminderScheduler {
     var lastBasalEnabled: Boolean? = null
     var lastBasalHour: Int? = null
+    var lastBasalMinute: Int? = null
     var lastPostDoseDelayMinutes: Int? = null
+    var lastHypoTriggerAtMillis: Long? = null
 
     override fun syncBasalDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
         lastBasalEnabled = enabled
         lastBasalHour = hour
+        lastBasalMinute = minute
     }
 
     override fun schedulePostDoseReminder(delayMinutes: Int) {
@@ -245,6 +372,14 @@ internal class FakeReminderScheduler : ReminderScheduler {
 
     override fun cancelPostDoseReminder() {
         lastPostDoseDelayMinutes = null
+    }
+
+    override fun scheduleHypoRecheckReminder(triggerAtEpochMillis: Long) {
+        lastHypoTriggerAtMillis = triggerAtEpochMillis
+    }
+
+    override fun cancelHypoRecheckReminder() {
+        lastHypoTriggerAtMillis = null
     }
 }
 
@@ -255,6 +390,9 @@ internal class FakeMealPresetRepository(
     override fun observeMeals(): Flow<List<MealPreset>> = meals
     override suspend fun upsertMeal(meal: MealPreset) {
         meals.value = meals.value.filterNot { it.id == meal.id } + meal
+    }
+    override suspend fun replaceAllMeals(meals: List<MealPreset>) {
+        this.meals.value = meals
     }
     override suspend fun deleteMeal(id: String) {
         meals.value = meals.value.filterNot { it.id == id }
@@ -267,10 +405,17 @@ internal class FakeMealPresetRepository(
 internal class FakeDoseHistoryRepository : DoseHistoryRepository {
     val records = MutableStateFlow<List<DoseRecord>>(emptyList())
     private val lastBasal = MutableStateFlow<Long?>(null)
+    private val hypoTimerEnd = MutableStateFlow<Long?>(null)
 
     override fun observeHistory(): Flow<List<DoseRecord>> = records
     override suspend fun addRecord(record: DoseRecord) {
-        records.value = listOf(record) + records.value
+        records.value = listOf(record) + records.value.filterNot { it.id == record.id }
+    }
+    override suspend fun updateRecord(record: DoseRecord) {
+        records.value = records.value.map { if (it.id == record.id) record else it }
+    }
+    override suspend fun replaceAllRecords(records: List<DoseRecord>) {
+        this.records.value = records
     }
     override suspend fun deleteRecord(id: String) {
         records.value = records.value.filterNot { it.id == id }
@@ -281,6 +426,10 @@ internal class FakeDoseHistoryRepository : DoseHistoryRepository {
     }
     override suspend fun clearBasalToday() {
         lastBasal.value = null
+    }
+    override fun observeHypoTimerEndMillis(): Flow<Long?> = hypoTimerEnd
+    override suspend fun setHypoTimerEndMillis(epochMillis: Long?) {
+        hypoTimerEnd.value = epochMillis
     }
 }
 

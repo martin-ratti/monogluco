@@ -137,4 +137,51 @@ class HistoryViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `updateRecord and restoreRecord persist edits and undo deletions`() = runTest {
+        val now = 1_765_100_000_000L
+        val initial = DoseRecord(
+            id = "rec_1",
+            timestampEpochMillis = now,
+            glucoseMgDl = 140,
+            mealSummary = "Pasta",
+            correctionUnits = 0.0,
+            mealUnits = 3.0,
+            appliedUnits = 3.0
+        )
+        val historyRepo = FakeDoseHistoryRepository().apply {
+            records.value = listOf(initial)
+        }
+
+        val viewModel = HistoryViewModel(
+            doseHistoryRepository = historyRepo,
+            settingsRepository = FakeSettingsRepository(),
+            calculateHistoryStatsUseCase = CalculateHistoryStatsUseCase(),
+            clockMillis = { now }
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        advanceUntilIdle()
+
+        viewModel.updateRecord(initial.copy(glucoseMgDl = 155, appliedUnits = 3.5, note = "  Cena  "))
+        advanceUntilIdle()
+
+        val updated = viewModel.uiState.value.records.single()
+        assertEquals(155, updated.glucoseMgDl)
+        assertEquals(3.5, updated.appliedUnits, 0.001)
+        assertEquals("Cena", updated.note)
+
+        viewModel.deleteRecord("rec_1")
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.records.size)
+
+        viewModel.restoreRecord(updated)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.records.size)
+
+        collectJob.cancel()
+    }
 }

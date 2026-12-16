@@ -53,10 +53,12 @@ data class CalculatorUiState(
     val isExercisePlanned: Boolean = false,
     val activeInsulinUnits: Double = 0.0,
     val activeTimeSlot: DayTimeSlot = DayTimeSlot.AFTERNOON,
+    val isTimeSlotOverridden: Boolean = false,
     val parameters: InsulinParameters = InsulinParameters(),
     val calculation: BolusCalculationResult = BolusCalculationResult.WaitingInput(),
     val isBasalAppliedToday: Boolean = false,
-    val lastBasalTimeLabel: String? = null
+    val lastBasalTimeLabel: String? = null,
+    val hypoTimerEndEpochMillis: Long? = null
 ) {
     val totalExtraUnits: Double
         get() {
@@ -69,4 +71,5 @@ data class CalculatorUiState(
 
 sealed interface CalculatorEffect {
     data class ShowMessage(val message: String) : CalculatorEffect
+    data class ShowUndoableSave(val message: String, val recordId: String) : CalculatorEffect
 }

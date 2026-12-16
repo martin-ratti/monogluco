@@ -1,14 +1,15 @@
 package com.monogluco.app.presentation.history
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,10 +21,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,42 +40,52 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.GlucoseChartPoint
 import com.monogluco.app.domain.model.HistoryPeriodFilter
 import com.monogluco.app.domain.model.HistoryStats
+import com.monogluco.app.domain.model.MomentPatternStats
 import com.monogluco.app.domain.usecase.UnitsFormatter
-import com.monogluco.app.presentation.theme.DangerRed
-import com.monogluco.app.presentation.theme.DangerRedContainer
-import com.monogluco.app.presentation.theme.DoseRose
-import com.monogluco.app.presentation.theme.DoseRoseContainer
-import com.monogluco.app.presentation.theme.RosePrimary
-import com.monogluco.app.presentation.theme.RosePrimaryDark
-import com.monogluco.app.presentation.theme.SafeGreen
-import com.monogluco.app.presentation.theme.SafeGreenContainer
-import com.monogluco.app.presentation.theme.SakuraContainer
-import com.monogluco.app.presentation.theme.WarningAmber
-import com.monogluco.app.presentation.theme.WarningAmberContainer
+import com.monogluco.app.presentation.theme.dangerStatusColors
+import com.monogluco.app.presentation.theme.highDoseStatusColors
+import com.monogluco.app.presentation.theme.safeStatusColors
+import com.monogluco.app.presentation.theme.warningStatusColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -86,7 +101,15 @@ fun HistoryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var pendingDeleteRecord by remember { mutableStateOf<DoseRecord?>(null) }
+    var editingRecord by remember { mutableStateOf<DoseRecord?>(null) }
     var isExporting by remember { mutableStateOf(false) }
+
+    val safe = safeStatusColors()
+    val danger = dangerStatusColors()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onTimeTick()
+    }
 
     Scaffold(
         modifier = modifier,
@@ -108,7 +131,7 @@ fun HistoryScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Tus controles, estadísticas en rango y reporte listo para el diabetólogo.",
+                    text = "Tus controles, tendencia, patrones por horario y reporte listo para el diabetólogo.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -168,6 +191,28 @@ fun HistoryScreen(
                         }
                     )
                 }
+
+                // Gráfico liviano de tendencia en Canvas con banda de rango normal
+                if (state.stats.chartPoints.size >= 2) {
+                    item {
+                        GlucoseTrendChartCard(
+                            points = state.stats.chartPoints,
+                            normalMin = state.parameters.normalRangeMinMgDl,
+                            normalMax = state.parameters.normalRangeMaxMgDl
+                        )
+                    }
+                }
+
+                // Patrones por momento del día (Madrugada / Mañana / Tarde / Noche)
+                if (state.stats.momentPatterns.any { it.count > 0 }) {
+                    item {
+                        MomentPatternsCard(
+                            patterns = state.stats.momentPatterns,
+                            normalMin = state.parameters.normalRangeMinMgDl,
+                            normalMax = state.parameters.normalRangeMaxMgDl
+                        )
+                    }
+                }
             }
 
             state.lastBasalTimestamp?.let { basalTs ->
@@ -175,7 +220,7 @@ fun HistoryScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        border = BorderStroke(1.dp, SafeGreen.copy(alpha = 0.35f)),
+                        border = BorderStroke(1.dp, safe.accent.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -239,11 +284,27 @@ fun HistoryScreen(
                         record = record,
                         normalMin = state.parameters.normalRangeMinMgDl,
                         normalMax = state.parameters.normalRangeMaxMgDl,
+                        onRequestEdit = { editingRecord = record },
                         onRequestDelete = { pendingDeleteRecord = record }
                     )
                 }
             }
         }
+    }
+
+    editingRecord?.let { target ->
+        EditDoseRecordDialog(
+            record = target,
+            penStepUnits = state.parameters.penStepUnits.stepUnits,
+            onDismiss = { editingRecord = null },
+            onSave = { updated ->
+                viewModel.updateRecord(updated)
+                editingRecord = null
+                scope.launch {
+                    snackbarHostState.showSnackbar("Control actualizado")
+                }
+            }
+        )
     }
 
     pendingDeleteRecord?.let { target ->
@@ -260,9 +321,19 @@ fun HistoryScreen(
                     onClick = {
                         viewModel.deleteRecord(target.id)
                         pendingDeleteRecord = null
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = "Registro eliminado",
+                                actionLabel = "Deshacer",
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.restoreRecord(target)
+                            }
+                        }
                     }
                 ) {
-                    Text("Eliminar", color = DangerRed)
+                    Text("Eliminar", color = danger.accent)
                 }
             },
             dismissButton = {
@@ -275,6 +346,355 @@ fun HistoryScreen(
 }
 
 @Composable
+private fun GlucoseTrendChartCard(
+    points: List<GlucoseChartPoint>,
+    normalMin: Int,
+    normalMax: Int
+) {
+    val safe = safeStatusColors()
+    val danger = dangerStatusColors()
+    val high = highDoseStatusColors()
+    val lineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+    val guideColor = safe.accent.copy(alpha = 0.55f)
+
+    val minVal = minOf(points.minOf { it.glucoseMgDl }, normalMin - 20).coerceAtLeast(30)
+    val maxVal = maxOf(points.maxOf { it.glucoseMgDl }, normalMax + 40)
+    val span = (maxVal - minVal).coerceAtLeast(40).toFloat()
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Evolución de glucemia",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Últimos ${points.size} controles",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.height(140.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "$maxVal",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "$normalMax",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = safe.accent
+                    )
+                    Text(
+                        text = "$normalMin",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = safe.accent
+                    )
+                    Text(
+                        text = "$minVal",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(140.dp)
+                        .semantics {
+                            contentDescription =
+                                "Gráfico de tendencia de ${points.size} controles entre $minVal y $maxVal mg/dL, con banda verde de rango normal $normalMin a $normalMax"
+                        }
+                ) {
+                    val padY = 10f
+                    val plotH = (size.height - padY * 2).coerceAtLeast(1f)
+                    val plotW = (size.width - 16f).coerceAtLeast(1f)
+
+                    fun yFor(glucose: Int): Float {
+                        val norm = ((glucose - minVal).toFloat() / span).coerceIn(0f, 1f)
+                        return padY + plotH * (1f - norm)
+                    }
+
+                    // Banda de rango normal
+                    val topNormalY = yFor(normalMax)
+                    val bottomNormalY = yFor(normalMin)
+                    drawRect(
+                        color = safe.accent.copy(alpha = 0.14f),
+                        topLeft = Offset(0f, topNormalY),
+                        size = Size(size.width, (bottomNormalY - topNormalY).coerceAtLeast(2f))
+                    )
+
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(0f, topNormalY),
+                        end = Offset(size.width, topNormalY),
+                        strokeWidth = 1.6f,
+                        pathEffect = dashEffect
+                    )
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(0f, bottomNormalY),
+                        end = Offset(size.width, bottomNormalY),
+                        strokeWidth = 1.6f,
+                        pathEffect = dashEffect
+                    )
+
+                    val stepX = if (points.size > 1) plotW / (points.size - 1) else 0f
+                    val path = Path()
+                    val coords = points.mapIndexed { idx, pt ->
+                        Offset(8f + idx * stepX, yFor(pt.glucoseMgDl))
+                    }
+                    coords.forEachIndexed { idx, pt ->
+                        if (idx == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+                    }
+                    drawPath(
+                        path = path,
+                        color = lineColor,
+                        style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+                    )
+
+                    coords.forEachIndexed { idx, pt ->
+                        val g = points[idx].glucoseMgDl
+                        val dotColor = when {
+                            g < normalMin -> danger.accent
+                            g <= normalMax -> safe.accent
+                            else -> high.accent
+                        }
+                        drawCircle(color = dotColor, radius = 5.5f, center = pt)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MomentPatternsCard(
+    patterns: List<MomentPatternStats>,
+    normalMin: Int,
+    normalMax: Int
+) {
+    val safe = safeStatusColors()
+    val danger = dangerStatusColors()
+    val high = highDoseStatusColors()
+
+    val highestSlot = patterns
+        .filter { it.count >= 2 && it.averageGlucoseMgDl > normalMax }
+        .maxByOrNull { it.averageGlucoseMgDl }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Patrones por momento del día",
+                style = MaterialTheme.typography.titleMedium
+            )
+            patterns.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        val tone = when {
+                            item.count == 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+                            item.averageGlucoseMgDl < normalMin -> danger.accent
+                            item.averageGlucoseMgDl <= normalMax -> safe.accent
+                            else -> high.accent
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = item.moment.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = item.moment.hoursLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (item.count == 0) {
+                                    Text(
+                                        text = "Sin controles",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Text(
+                                        text = "${item.averageGlucoseMgDl} mg/dL",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = tone
+                                    )
+                                    Text(
+                                        text = "${item.inRangePercent}% en rango · ${item.count} ctrl",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (highestSlot != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "💡 Donde más sube tu promedio es en la ${highestSlot.moment.label} (${highestSlot.averageGlucoseMgDl} mg/dL). Buen dato para llevar al turno.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditDoseRecordDialog(
+    record: DoseRecord,
+    penStepUnits: Double,
+    onDismiss: () -> Unit,
+    onSave: (DoseRecord) -> Unit
+) {
+    var glucoseText by rememberSaveable(record.id) { mutableStateOf(record.glucoseMgDl.toString()) }
+    var appliedUnits by rememberSaveable(record.id) { mutableDoubleStateOf(record.appliedUnits) }
+    var noteText by rememberSaveable(record.id) { mutableStateOf(record.note) }
+
+    val parsedGlucose = glucoseText.toIntOrNull()
+    val isGlucoseValid = parsedGlucose != null && parsedGlucose in 20..600
+    val stepLabel = UnitsFormatter.format(penStepUnits)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar control") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = glucoseText,
+                    onValueChange = { glucoseText = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Glucemia") },
+                    suffix = { Text("mg/dL") },
+                    isError = !isGlucoseValid,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!isGlucoseValid) {
+                    Text(
+                        text = "Ingresá un valor entre 20 y 600 mg/dL.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Text(
+                    text = "Unidades aplicadas:",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { appliedUnits = (appliedUnits - penStepUnits).coerceAtLeast(0.0) },
+                        enabled = appliedUnits > 0.0
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = "Restar $stepLabel unidades")
+                    }
+                    Text(
+                        text = "${UnitsFormatter.format(appliedUnits)} U",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.width(96.dp),
+                        textAlign = TextAlign.Center
+                    )
+                    IconButton(
+                        onClick = { appliedUnits = (appliedUnits + penStepUnits).coerceAtMost(60.0) }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Sumar $stepLabel unidades")
+                    }
+                }
+
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it.take(80) },
+                    label = { Text("Nota (opcional)") },
+                    placeholder = { Text("Ej: cena afuera, corrección") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val safeGlucose = parsedGlucose ?: return@TextButton
+                    onSave(
+                        record.copy(
+                            glucoseMgDl = safeGlucose,
+                            appliedUnits = appliedUnits,
+                            note = noteText.trim()
+                        )
+                    )
+                },
+                enabled = isGlucoseValid
+            ) {
+                Text("Guardar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
 private fun HistoryStatsCard(
     stats: HistoryStats,
     normalMin: Int,
@@ -283,6 +703,10 @@ private fun HistoryStatsCard(
     onExportPdf: () -> Unit,
     onExportCsv: () -> Unit
 ) {
+    val safe = safeStatusColors()
+    val danger = dangerStatusColors()
+    val high = highDoseStatusColors()
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -302,7 +726,7 @@ private fun HistoryStatsCard(
                     Text(
                         text = "${stats.inRangePercent}% en tu rango",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = SafeGreen
+                        color = safe.accent
                     )
                     Text(
                         text = "Rango configurado: $normalMin–$normalMax mg/dL",
@@ -349,7 +773,7 @@ private fun HistoryStatsCard(
                         modifier = Modifier
                             .weight(stats.lowPercent.toFloat())
                             .fillMaxHeight()
-                            .background(DangerRed)
+                            .background(danger.accent)
                     )
                 }
                 if (stats.inRangePercent > 0) {
@@ -357,7 +781,7 @@ private fun HistoryStatsCard(
                         modifier = Modifier
                             .weight(stats.inRangePercent.toFloat())
                             .fillMaxHeight()
-                            .background(SafeGreen)
+                            .background(safe.accent)
                     )
                 }
                 if (stats.highPercent > 0) {
@@ -365,7 +789,7 @@ private fun HistoryStatsCard(
                         modifier = Modifier
                             .weight(stats.highPercent.toFloat())
                             .fillMaxHeight()
-                            .background(DoseRose)
+                            .background(high.accent)
                     )
                 }
             }
@@ -377,17 +801,17 @@ private fun HistoryStatsCard(
                 Text(
                     text = "Bajas: ${stats.lowPercent}% (${stats.lowCount})",
                     style = MaterialTheme.typography.labelMedium,
-                    color = DangerRed
+                    color = danger.accent
                 )
                 Text(
                     text = "En rango: ${stats.inRangePercent}% (${stats.inRangeCount})",
                     style = MaterialTheme.typography.labelMedium,
-                    color = SafeGreen
+                    color = safe.accent
                 )
                 Text(
                     text = "Altas: ${stats.highPercent}% (${stats.highCount})",
                     style = MaterialTheme.typography.labelMedium,
-                    color = DoseRose
+                    color = high.accent
                 )
             }
 
@@ -440,13 +864,19 @@ private fun HistoryRecordCard(
     record: DoseRecord,
     normalMin: Int,
     normalMax: Int,
+    onRequestEdit: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
+    val safe = safeStatusColors()
+    val warning = warningStatusColors()
+    val danger = dangerStatusColors()
+    val high = highDoseStatusColors()
+
     val (badgeBg, badgeFg) = when {
-        record.glucoseMgDl < normalMin -> DangerRedContainer to DangerRed
-        record.glucoseMgDl <= normalMax -> SafeGreenContainer to SafeGreen
-        record.glucoseMgDl <= normalMax + 70 -> WarningAmberContainer to WarningAmber
-        else -> DoseRoseContainer to DoseRose
+        record.glucoseMgDl < normalMin -> danger.container to danger.accent
+        record.glucoseMgDl <= normalMax -> safe.container to safe.accent
+        record.glucoseMgDl <= normalMax + 70 -> warning.container to warning.accent
+        else -> high.container to high.accent
     }
 
     Card(
@@ -508,6 +938,14 @@ private fun HistoryRecordCard(
                     text = "${formatDateTime(record.timestampEpochMillis)}$extras",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(onClick = onRequestEdit) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Editar registro",
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
 

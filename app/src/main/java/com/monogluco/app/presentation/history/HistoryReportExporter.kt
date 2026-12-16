@@ -58,6 +58,7 @@ object HistoryReportExporter {
         period: HistoryPeriodFilter
     ): File {
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+        purgeStaleReports(reportsDir)
         val stamp = LocalDateTime.now().format(fileStampFormatter)
         val pdfFile = File(reportsDir, "MonoGluco_Reporte_$stamp.pdf")
 
@@ -75,7 +76,7 @@ object HistoryReportExporter {
             }
             val subtitlePaint = Paint().apply {
                 color = Color.rgb(90, 65, 78)
-                textSize = 11f
+                textSize = 10.5f
                 isAntiAlias = true
             }
             val headerPaint = Paint().apply {
@@ -86,7 +87,13 @@ object HistoryReportExporter {
             }
             val bodyPaint = Paint().apply {
                 color = Color.rgb(43, 23, 33)
-                textSize = 10f
+                textSize = 9.5f
+                isAntiAlias = true
+            }
+            val notePaint = Paint().apply {
+                color = Color.rgb(120, 40, 82)
+                textSize = 9f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
                 isAntiAlias = true
             }
             val linePaint = Paint().apply {
@@ -104,52 +111,82 @@ object HistoryReportExporter {
             y += 18f
             val generatedAt = LocalDateTime.now().format(dateTimeFormatter)
             canvas.drawText("Período: ${period.label}   |   Generado: $generatedAt", margin, y, subtitlePaint)
-            y += 15f
-            canvas.drawText(
-                "Rango normal: ${params.normalRangeMinMgDl}–${params.normalRangeMaxMgDl} mg/dL  |  Objetivo: ${params.targetGlucoseMgDl}  |  1 U = -${params.sensitivityFactorMgDlPerUnit} mg/dL o ${params.carbRatioGramsPerUnit} g",
-                margin,
-                y,
-                subtitlePaint
-            )
-            y += 18f
+            y += 14f
+            if (params.useTimeSlotParameters) {
+                canvas.drawText(
+                    "Rango normal: ${params.normalRangeMinMgDl}–${params.normalRangeMaxMgDl} mg/dL  |  Objetivo: ${params.targetGlucoseMgDl} mg/dL  |  Esquema por horario:",
+                    margin,
+                    y,
+                    subtitlePaint
+                )
+                y += 13f
+                canvas.drawText(
+                    "Mañana: 1 U = -${params.morningIsf}/${params.morningCarbRatio}g  |  Tarde: -${params.afternoonIsf}/${params.afternoonCarbRatio}g  |  Noche: -${params.nightIsf}/${params.nightCarbRatio}g",
+                    margin,
+                    y,
+                    subtitlePaint
+                )
+            } else {
+                canvas.drawText(
+                    "Rango normal: ${params.normalRangeMinMgDl}–${params.normalRangeMaxMgDl} mg/dL  |  Objetivo: ${params.targetGlucoseMgDl}  |  1 U = -${params.sensitivityFactorMgDlPerUnit} mg/dL o ${params.carbRatioGramsPerUnit} g",
+                    margin,
+                    y,
+                    subtitlePaint
+                )
+            }
+            y += 16f
             canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
-            y += 18f
+            y += 16f
 
             // Resumen estadístico
             canvas.drawText("Resumen del período", margin, y, headerPaint)
-            y += 16f
+            y += 15f
             canvas.drawText(
                 "Controles: ${stats.totalControls}   |   Promedio glucemia: ${stats.averageGlucoseMgDl} mg/dL   |   Total insulina: ${UnitsFormatter.format(stats.totalAppliedUnits)} U",
                 margin,
                 y,
                 bodyPaint
             )
-            y += 15f
+            y += 14f
             canvas.drawText(
                 "En rango: ${stats.inRangePercent}% (${stats.inRangeCount})   |   Bajas: ${stats.lowPercent}% (${stats.lowCount})   |   Altas: ${stats.highPercent}% (${stats.highCount})",
                 margin,
                 y,
                 bodyPaint
             )
-            y += 20f
+            y += 16f
+
+            // Patrones por momento del día
+            val activePatterns = stats.momentPatterns.filter { it.count > 0 }
+            if (activePatterns.isNotEmpty()) {
+                canvas.drawText("Patrones por momento del día", margin, y, headerPaint)
+                y += 14f
+                val patternSummary = activePatterns.joinToString("  |  ") { p ->
+                    "${p.moment.label}: ${p.averageGlucoseMgDl} mg/dL (${p.inRangePercent}% en rango, n=${p.count})"
+                }
+                wrapText(patternSummary, 92).forEach { line ->
+                    canvas.drawText(line, margin, y, bodyPaint)
+                    y += 13f
+                }
+                y += 4f
+            }
+
             canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
-            y += 18f
+            y += 16f
 
             fun drawTableHeader() {
                 canvas.drawText("Fecha y hora", margin, y, headerPaint)
-                canvas.drawText("Glucemia", margin + 125f, y, headerPaint)
-                canvas.drawText("Estado", margin + 205f, y, headerPaint)
-                canvas.drawText("Dosis", margin + 275f, y, headerPaint)
-                canvas.drawText("Detalle / Comida", margin + 335f, y, headerPaint)
+                canvas.drawText("Glucemia", margin + 115f, y, headerPaint)
+                canvas.drawText("Estado", margin + 190f, y, headerPaint)
+                canvas.drawText("Dosis", margin + 255f, y, headerPaint)
+                canvas.drawText("Detalle / Comida y Nota", margin + 310f, y, headerPaint)
                 y += 6f
                 canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
                 y += 14f
             }
 
-            drawTableHeader()
-
-            records.forEach { rec ->
-                if (y > pageHeight - margin - 24f) {
+            fun ensureSpace(requiredHeight: Float) {
+                if (y + requiredHeight > pageHeight - margin) {
                     document.finishPage(page)
                     pageNumber++
                     page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
@@ -157,6 +194,16 @@ object HistoryReportExporter {
                     y = margin + 10f
                     drawTableHeader()
                 }
+            }
+
+            drawTableHeader()
+
+            records.forEach { rec ->
+                val mealLines = wrapText(rec.mealSummary, 40)
+                val noteLines = if (rec.note.isNotBlank()) wrapText("Nota: ${rec.note}", 40) else emptyList()
+                val totalRowLines = maxOf(1, mealLines.size + noteLines.size)
+                val rowHeight = (totalRowLines * 13f) + 5f
+                ensureSpace(rowHeight)
 
                 val dateStr = Instant.ofEpochMilli(rec.timestampEpochMillis)
                     .atZone(ZoneId.systemDefault())
@@ -166,14 +213,22 @@ object HistoryReportExporter {
                     rec.glucoseMgDl <= params.normalRangeMaxMgDl -> "En rango"
                     else -> "Alta"
                 }
-                val cleanMeal = (if (rec.note.isNotBlank()) "${rec.mealSummary} [${rec.note}]" else rec.mealSummary).take(40)
 
                 canvas.drawText(dateStr, margin, y, bodyPaint)
-                canvas.drawText("${rec.glucoseMgDl} mg/dL", margin + 125f, y, bodyPaint)
-                canvas.drawText(statusStr, margin + 205f, y, bodyPaint)
-                canvas.drawText("${UnitsFormatter.format(rec.appliedUnits)} U", margin + 275f, y, bodyPaint)
-                canvas.drawText(cleanMeal, margin + 335f, y, bodyPaint)
-                y += 16f
+                canvas.drawText("${rec.glucoseMgDl} mg/dL", margin + 115f, y, bodyPaint)
+                canvas.drawText(statusStr, margin + 190f, y, bodyPaint)
+                canvas.drawText("${UnitsFormatter.format(rec.appliedUnits)} U", margin + 255f, y, bodyPaint)
+
+                var detailY = y
+                mealLines.forEach { line ->
+                    canvas.drawText(line, margin + 310f, detailY, bodyPaint)
+                    detailY += 13f
+                }
+                noteLines.forEach { line ->
+                    canvas.drawText(line, margin + 310f, detailY, notePaint)
+                    detailY += 13f
+                }
+                y += rowHeight
             }
 
             document.finishPage(page)
@@ -195,10 +250,13 @@ object HistoryReportExporter {
     ): Result<Unit> = try {
         val csvFile = withContext(ioDispatcher) {
             val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            purgeStaleReports(reportsDir)
             val stamp = LocalDateTime.now().format(fileStampFormatter)
             val file = File(reportsDir, "MonoGluco_Historial_$stamp.csv")
 
             val builder = StringBuilder()
+            // UTF-8 BOM para que Excel en Windows respete acentos y caracteres especiales
+            builder.append('\uFEFF')
             builder.appendLine("FechaHora,Glucemia_mg_dL,Estado,Correccion_U,Comida_U,Aplicadas_U,ActividadFisica,Detalle,Nota")
             records.forEach { rec ->
                 val dateStr = Instant.ofEpochMilli(rec.timestampEpochMillis)
@@ -209,10 +267,10 @@ object HistoryReportExporter {
                     rec.glucoseMgDl <= params.normalRangeMaxMgDl -> "En rango"
                     else -> "Alta"
                 }
-                val escapedMeal = "\"" + rec.mealSummary.replace("\"", "\"\"") + "\""
-                val escapedNote = "\"" + rec.note.replace("\"", "\"\"") + "\""
+                val escapedMeal = escapeCsvTextField(rec.mealSummary)
+                val escapedNote = escapeCsvTextField(rec.note)
                 builder.appendLine(
-                    "$dateStr,${rec.glucoseMgDl},$statusStr,${rec.correctionUnits},${rec.mealUnits},${rec.appliedUnits},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal,$escapedNote"
+                    "$dateStr,${rec.glucoseMgDl},$statusStr,${UnitsFormatter.format(rec.correctionUnits)},${UnitsFormatter.format(rec.mealUnits)},${UnitsFormatter.format(rec.appliedUnits)},${if (rec.hadExerciseAdjustment) "Si" else "No"},$escapedMeal,$escapedNote"
                 )
             }
 
@@ -228,6 +286,43 @@ object HistoryReportExporter {
     } catch (e: Exception) {
         Result.failure(e)
     }
+
+    internal fun escapeCsvTextField(raw: String): String {
+        val cleaned = raw.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
+        val neutralized = if (cleaned.isNotEmpty() && cleaned[0] in CSV_FORMULA_PREFIXES) {
+            "'$cleaned"
+        } else {
+            cleaned
+        }
+        return "\"" + neutralized.replace("\"", "\"\"") + "\""
+    }
+
+    private fun wrapText(text: String, maxCharsPerLine: Int): List<String> {
+        val trimmed = text.trim()
+        if (trimmed.length <= maxCharsPerLine) return listOf(trimmed)
+        val result = mutableListOf<String>()
+        var remaining = trimmed
+        while (remaining.length > maxCharsPerLine) {
+            val splitIndex = remaining.lastIndexOf(' ', startIndex = maxCharsPerLine)
+                .takeIf { it > maxCharsPerLine / 2 } ?: maxCharsPerLine
+            result.add(remaining.substring(0, splitIndex).trimEnd())
+            remaining = remaining.substring(splitIndex).trimStart()
+        }
+        if (remaining.isNotEmpty()) result.add(remaining)
+        return result
+    }
+
+    private fun purgeStaleReports(reportsDir: File) {
+        val cutoff = System.currentTimeMillis() - STALE_REPORT_AGE_MILLIS
+        reportsDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) {
+                file.delete()
+            }
+        }
+    }
+
+    private val CSV_FORMULA_PREFIXES = charArrayOf('=', '+', '-', '@', '\t', '\r')
+    private const val STALE_REPORT_AGE_MILLIS = 24L * 60L * 60L * 1000L
 
     private fun shareFile(
         context: Context,

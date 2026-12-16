@@ -135,4 +135,62 @@ class SettingsViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `setThemeMode before loadedParameters emits preserves hasCompletedOnboarding and settings`() = runTest {
+        val repo = FakeSettingsRepository(
+            InsulinParameters(
+                hasCompletedOnboarding = true,
+                targetGlucoseMgDl = 135,
+                themeMode = AppThemeMode.SYSTEM
+            )
+        )
+        val viewModel = SettingsViewModel(repo, FakeReminderScheduler())
+
+        // Sin colectar loadedParameters aún (loadedParameters.value == null)
+        viewModel.setThemeMode(AppThemeMode.DARK)
+        advanceUntilIdle()
+
+        assertTrue(repo.state.value.hasCompletedOnboarding)
+        assertEquals(135, repo.state.value.targetGlucoseMgDl)
+        assertEquals(AppThemeMode.DARK, repo.state.value.themeMode)
+    }
+
+    @Test
+    fun `saveParameters clamps target within normal range and preserves basal reminder minutes`() = runTest {
+        val repo = FakeSettingsRepository()
+        val scheduler = FakeReminderScheduler()
+        val viewModel = SettingsViewModel(repo, scheduler)
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.parameters.collect {}
+        }
+        advanceUntilIdle()
+
+        viewModel.saveParameters(
+            normalRangeMin = 90,
+            normalRangeMax = 140,
+            targetGlucose = 180,
+            sensitivityFactor = 35,
+            carbRatio = 15,
+            maxSafeDose = 15.0,
+            penStep = PenStep.ONE_UNIT,
+            roundingMode = DoseRoundingMode.NEAREST,
+            activeInsulinEnabled = false,
+            activeInsulinHours = 4.0,
+            exerciseReductionPercent = 20,
+            basalReminderEnabled = true,
+            basalReminderHour = 21,
+            basalReminderMinute = 30,
+            postMealReminderEnabled = false
+        )
+        advanceUntilIdle()
+
+        assertEquals(140, repo.state.value.targetGlucoseMgDl)
+        assertEquals(21, repo.state.value.basalReminderHour)
+        assertEquals(30, repo.state.value.basalReminderMinute)
+        assertEquals(30, scheduler.lastBasalMinute)
+
+        collectJob.cancel()
+    }
 }

@@ -1,19 +1,21 @@
 package com.monogluco.app.presentation.settings
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,21 +28,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -49,35 +55,44 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.domain.model.DoseRoundingMode
+import com.monogluco.app.domain.model.InsulinParameterValidator
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.domain.usecase.UnitsFormatter
-import com.monogluco.app.presentation.theme.RoseOutline
-import com.monogluco.app.presentation.theme.RosePrimary
-import com.monogluco.app.presentation.theme.RosePrimaryDark
-import com.monogluco.app.presentation.theme.SakuraContainer
+import com.monogluco.app.presentation.theme.warningStatusColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -87,57 +102,124 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val warning = warningStatusColors()
 
-    var isEditUnlocked by remember { mutableStateOf(false) }
-    var resetKey by remember { mutableIntStateOf(0) }
+    var isEditUnlocked by rememberSaveable { mutableStateOf(false) }
+    var resetKey by rememberSaveable { mutableIntStateOf(0) }
+    var showTimePickerDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingImportJson by remember { mutableStateOf<String?>(null) }
 
-    var minNormalText by remember(params, resetKey) { mutableStateOf(params.normalRangeMinMgDl.toString()) }
-    var maxNormalText by remember(params, resetKey) { mutableStateOf(params.normalRangeMaxMgDl.toString()) }
-    var targetText by remember(params, resetKey) { mutableStateOf(params.targetGlucoseMgDl.toString()) }
-    var isfText by remember(params, resetKey) { mutableStateOf(params.sensitivityFactorMgDlPerUnit.toString()) }
-    var carbRatioText by remember(params, resetKey) { mutableStateOf(params.carbRatioGramsPerUnit.toString()) }
-    var maxDoseText by remember(params, resetKey) { mutableStateOf(UnitsFormatter.format(params.maxSafeDoseUnits)) }
-    var activeInsulinEnabled by remember(params, resetKey) { mutableStateOf(params.activeInsulinEnabled) }
-    var activeHoursText by remember(params, resetKey) { mutableStateOf(UnitsFormatter.format(params.activeInsulinDurationHours)) }
-    var exercisePctText by remember(params, resetKey) { mutableStateOf(params.exerciseReductionPercent.toString()) }
-    var selectedPenStep by remember(params, resetKey) { mutableStateOf(params.penStepUnits) }
-    var selectedRounding by remember(params, resetKey) { mutableStateOf(params.roundingMode) }
+    val paramsSignature = remember(params, resetKey) { "${params.hashCode()}_$resetKey" }
+
+    var minNormalText by rememberSaveable(paramsSignature) { mutableStateOf(params.normalRangeMinMgDl.toString()) }
+    var maxNormalText by rememberSaveable(paramsSignature) { mutableStateOf(params.normalRangeMaxMgDl.toString()) }
+    var targetText by rememberSaveable(paramsSignature) { mutableStateOf(params.targetGlucoseMgDl.toString()) }
+    var isfText by rememberSaveable(paramsSignature) { mutableStateOf(params.sensitivityFactorMgDlPerUnit.toString()) }
+    var carbRatioText by rememberSaveable(paramsSignature) { mutableStateOf(params.carbRatioGramsPerUnit.toString()) }
+    var maxDoseText by rememberSaveable(paramsSignature) { mutableStateOf(UnitsFormatter.format(params.maxSafeDoseUnits)) }
+    var activeInsulinEnabled by rememberSaveable(paramsSignature) { mutableStateOf(params.activeInsulinEnabled) }
+    var activeHoursText by rememberSaveable(paramsSignature) { mutableStateOf(UnitsFormatter.format(params.activeInsulinDurationHours)) }
+    var exercisePctText by rememberSaveable(paramsSignature) { mutableStateOf(params.exerciseReductionPercent.toString()) }
+    var selectedPenStep by rememberSaveable(paramsSignature) { mutableStateOf(params.penStepUnits) }
+    var selectedRounding by rememberSaveable(paramsSignature) { mutableStateOf(params.roundingMode) }
 
     // Franjas horarias opcionales
-    var useTimeSlots by remember(params, resetKey) { mutableStateOf(params.useTimeSlotParameters) }
-    var morningIsfText by remember(params, resetKey) { mutableStateOf(params.morningIsf.toString()) }
-    var morningCarbText by remember(params, resetKey) { mutableStateOf(params.morningCarbRatio.toString()) }
-    var afternoonIsfText by remember(params, resetKey) { mutableStateOf(params.afternoonIsf.toString()) }
-    var afternoonCarbText by remember(params, resetKey) { mutableStateOf(params.afternoonCarbRatio.toString()) }
-    var nightIsfText by remember(params, resetKey) { mutableStateOf(params.nightIsf.toString()) }
-    var nightCarbText by remember(params, resetKey) { mutableStateOf(params.nightCarbRatio.toString()) }
+    var useTimeSlots by rememberSaveable(paramsSignature) { mutableStateOf(params.useTimeSlotParameters) }
+    var morningIsfText by rememberSaveable(paramsSignature) { mutableStateOf(params.morningIsf.toString()) }
+    var morningCarbText by rememberSaveable(paramsSignature) { mutableStateOf(params.morningCarbRatio.toString()) }
+    var afternoonIsfText by rememberSaveable(paramsSignature) { mutableStateOf(params.afternoonIsf.toString()) }
+    var afternoonCarbText by rememberSaveable(paramsSignature) { mutableStateOf(params.afternoonCarbRatio.toString()) }
+    var nightIsfText by rememberSaveable(paramsSignature) { mutableStateOf(params.nightIsf.toString()) }
+    var nightCarbText by rememberSaveable(paramsSignature) { mutableStateOf(params.nightCarbRatio.toString()) }
 
     // Recordatorios locales
-    var basalReminderEnabled by remember(params, resetKey) { mutableStateOf(params.basalReminderEnabled) }
-    var basalHour by remember(params, resetKey) { mutableIntStateOf(params.basalReminderHour) }
-    var postMealReminderEnabled by remember(params, resetKey) { mutableStateOf(params.postMealReminderEnabled) }
+    var basalReminderEnabled by rememberSaveable(paramsSignature) { mutableStateOf(params.basalReminderEnabled) }
+    var basalHour by rememberSaveable(paramsSignature) { mutableIntStateOf(params.basalReminderHour) }
+    var basalMinute by rememberSaveable(paramsSignature) { mutableIntStateOf(params.basalReminderMinute) }
+    var postMealReminderEnabled by rememberSaveable(paramsSignature) { mutableStateOf(params.postMealReminderEnabled) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { /* Si lo rechaza, simplemente no se mostrarán notificaciones del sistema */ }
-    )
-
-    fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
+    fun checkNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        } else {
+            true
         }
     }
 
+    var hasNotificationPermission by remember { mutableStateOf(checkNotificationPermission()) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasNotificationPermission = checkNotificationPermission()
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted ->
+            hasNotificationPermission = granted
+        }
+    )
+
+    fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !checkNotificationPermission()) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+        onResult = { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val jsonResult = viewModel.buildBackupJson()
+                jsonResult.onSuccess { jsonContent ->
+                    val written = runCatching {
+                        withContext(Dispatchers.IO) {
+                            context.contentResolver.openOutputStream(uri)?.use { out ->
+                                out.write(jsonContent.toByteArray(Charsets.UTF_8))
+                            } ?: error("No se pudo abrir destino")
+                        }
+                    }
+                    if (written.isSuccess) {
+                        viewModel.notifyMessage("Copia de seguridad guardada con éxito")
+                    } else {
+                        viewModel.notifyMessage("No se pudo guardar el archivo de respaldo")
+                    }
+                }.onFailure {
+                    viewModel.notifyMessage("No se pudo preparar la copia de seguridad")
+                }
+            }
+        }
+    )
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val readResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                            it.readText()
+                        } ?: error("Archivo vacío")
+                    }
+                }
+                readResult.onSuccess { raw ->
+                    pendingImportJson = raw
+                }.onFailure {
+                    viewModel.notifyMessage("No se pudo leer el archivo seleccionado")
+                }
+            }
+        }
+    )
+
     val parsedMin = minNormalText.toIntOrNull()
     val parsedMax = maxNormalText.toIntOrNull()
-    val rangeError = if (parsedMin != null && parsedMax != null && parsedMax <= parsedMin) {
-        "El máximo del rango normal debe ser mayor que el mínimo."
+    val rangeError = if (parsedMin != null && parsedMax != null && parsedMax < parsedMin + InsulinParameterValidator.MIN_RANGE_GAP) {
+        "El máximo del rango normal debe superar al mínimo por al menos 10 mg/dL."
     } else {
         null
     }
@@ -153,14 +235,16 @@ fun SettingsScreen(
         morningCarbText to 1..60, afternoonCarbText to 1..60, nightCarbText to 1..60
     ).any { (text, range) -> text.toIntOrNull()?.let { it in range } != true }
 
+    val coreError = InsulinParameterValidator.validateCore(
+        minNormal = parsedMin,
+        maxNormal = parsedMax,
+        target = targetVal,
+        isf = isfVal,
+        carbRatio = carbVal
+    )
+
     val validationError: String? = when {
-        rangeError != null -> rangeError
-        parsedMin == null || parsedMax == null -> "Completá el rango normal (mínimo y máximo)."
-        parsedMin !in 50..140 -> "El mínimo normal debe estar entre 50 y 140 mg/dL."
-        parsedMax !in 80..260 -> "El máximo normal debe estar entre 80 y 260 mg/dL."
-        targetVal == null || targetVal !in 80..240 -> "La glucemia objetivo debe estar entre 80 y 240 mg/dL."
-        isfVal == null || isfVal !in 5..200 -> "Cuánto baja 1 U debe estar entre 5 y 200 mg/dL."
-        carbVal == null || carbVal !in 1..60 -> "El ratio de carbohidratos debe estar entre 1 y 60 g."
+        coreError != null -> coreError
         maxDoseVal == null || maxDoseVal !in 1.0..40.0 -> "El tope máximo por dosis debe estar entre 1 y 40 U."
         exerciseVal == null || exerciseVal !in 0..60 -> "La reducción por actividad debe estar entre 0 y 60 %."
         activeInsulinEnabled && (activeHoursVal == null || activeHoursVal !in 2.0..6.0) ->
@@ -170,8 +254,8 @@ fun SettingsScreen(
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = RosePrimary,
-        unfocusedBorderColor = RoseOutline
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline
     )
 
     LaunchedEffect(lifecycleOwner) {
@@ -497,10 +581,54 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = RosePrimary
+                            tint = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Recordatorios en el celular", style = MaterialTheme.typography.titleMedium)
+                    }
+
+                    if ((basalReminderEnabled || postMealReminderEnabled) && !hasNotificationPermission) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = warning.container,
+                            border = BorderStroke(1.dp, warning.accent.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = warning.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Notificaciones bloqueadas en Android",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = warning.accent
+                                    )
+                                }
+                                Text(
+                                    text = "Activá el permiso de notificaciones para que los avisos puedan sonar.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = warning.content
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        }
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                ) {
+                                    Text("Abrir ajustes de notificaciones", color = warning.accent)
+                                }
+                            }
+                        }
                     }
 
                     Row(
@@ -540,32 +668,33 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Hora del aviso diario:",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { if (isEditUnlocked) basalHour = (basalHour + 23) % 24 },
-                                        enabled = isEditUnlocked
-                                    ) {
-                                        Icon(Icons.Default.Remove, contentDescription = "Restar 1 hora")
-                                    }
+                                Column {
                                     Text(
-                                        text = "${basalHour.toString().padStart(2, '0')}:00 hs",
+                                        text = "Hora del aviso diario:",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                    Text(
+                                        text = "${basalHour.toString().padStart(2, '0')}:${basalMinute.toString().padStart(2, '0')} hs",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    IconButton(
-                                        onClick = { if (isEditUnlocked) basalHour = (basalHour + 1) % 24 },
-                                        enabled = isEditUnlocked
-                                    ) {
-                                        Icon(Icons.Default.Add, contentDescription = "Sumar 1 hora")
-                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { if (isEditUnlocked) showTimePickerDialog = true },
+                                    enabled = isEditUnlocked,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Cambiar hora")
                                 }
                             }
                         }
@@ -666,7 +795,7 @@ fun SettingsScreen(
 
                     OutlinedTextField(
                         value = maxDoseText,
-                        onValueChange = { maxDoseText = it },
+                        onValueChange = { maxDoseText = UnitsFormatter.sanitizeDecimalInput(it) },
                         label = { Text("Tope máximo de aviso por dosis") },
                         suffix = { Text("U") },
                         enabled = isEditUnlocked,
@@ -704,7 +833,7 @@ fun SettingsScreen(
                     AnimatedVisibility(visible = activeInsulinEnabled) {
                         OutlinedTextField(
                             value = activeHoursText,
-                            onValueChange = { activeHoursText = it },
+                            onValueChange = { activeHoursText = UnitsFormatter.sanitizeDecimalInput(it) },
                             label = { Text("Duración de insulina activa") },
                             suffix = { Text("hs") },
                             enabled = isEditUnlocked,
@@ -764,7 +893,7 @@ fun SettingsScreen(
                         nightCarbRatio = nightCarbText.toIntOrNull() ?: params.nightCarbRatio,
                         basalReminderEnabled = basalReminderEnabled,
                         basalReminderHour = basalHour,
-                        basalReminderMinute = 0,
+                        basalReminderMinute = basalMinute,
                         postMealReminderEnabled = postMealReminderEnabled
                     )
                     isEditUnlocked = false
@@ -779,6 +908,54 @@ fun SettingsScreen(
                     text = "Guardar parámetros",
                     style = MaterialTheme.typography.titleMedium
                 )
+            }
+
+            // Copia de seguridad local (.json)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Copia de seguridad local", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Guardá o restaurá un archivo .json con tus ajustes, comidas frecuentes e historial completo por si cambiás de celular.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                                exportBackupLauncher.launch("MonoGluco_Respaldo_$stamp.json")
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Exportar")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Importar")
+                        }
+                    }
+                }
             }
 
             Surface(
@@ -796,6 +973,62 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showTimePickerDialog) {
+        val pickerState = rememberTimePickerState(
+            initialHour = basalHour,
+            initialMinute = basalMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePickerDialog = false },
+            title = { Text("Elegir hora del aviso") },
+            text = { TimePicker(state = pickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        basalHour = pickerState.hour
+                        basalMinute = pickerState.minute
+                        showTimePickerDialog = false
+                    }
+                ) {
+                    Text("Aceptar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePickerDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    pendingImportJson?.let { rawJson ->
+        AlertDialog(
+            onDismissRequest = { pendingImportJson = null },
+            title = { Text("¿Restaurar copia de seguridad?") },
+            text = {
+                Text("Se reemplazarán tus parámetros, comidas frecuentes e historial actual por los datos del archivo elegido.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.importBackupJson(rawJson)
+                        pendingImportJson = null
+                        isEditUnlocked = false
+                        resetKey++
+                    }
+                ) {
+                    Text("Restaurar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImportJson = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

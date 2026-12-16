@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,9 +63,6 @@ import com.monogluco.app.domain.model.MealInputMode
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.usecase.UnitsFormatter
-import com.monogluco.app.presentation.theme.RosePrimary
-import com.monogluco.app.presentation.theme.RosePrimaryDark
-import com.monogluco.app.presentation.theme.SakuraContainer
 
 @Composable
 fun MealsScreen(
@@ -83,7 +81,7 @@ fun MealsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showCreateDialog = true },
-                containerColor = RosePrimary,
+                containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Agregar comida") }
@@ -186,7 +184,7 @@ fun MealsScreen(
                                 Text(
                                     text = detail,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = RosePrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -287,25 +285,26 @@ private fun MealEditorDialog(
 ) {
     val emojiOptions = listOf("🍝", "🥔", "🍕", "🍽️", "🥐", "🍎", "🍔", "🥪", "🍣", "🍰", "🥗", "🍨")
 
-    var name by remember(initialMeal) { mutableStateOf(initialMeal?.name ?: "") }
-    var emoji by remember(initialMeal) { mutableStateOf(initialMeal?.emoji ?: "🍽️") }
-    var inputMode by remember(initialMeal) {
+    val mealKey = initialMeal?.id ?: "new"
+    var name by rememberSaveable(mealKey) { mutableStateOf(initialMeal?.name ?: "") }
+    var emoji by rememberSaveable(mealKey) { mutableStateOf(initialMeal?.emoji ?: "🍽️") }
+    var inputMode by rememberSaveable(mealKey) {
         mutableStateOf(initialMeal?.inputMode ?: MealInputMode.CARBS_GRAMS)
     }
-    var unitsText by remember(initialMeal) {
+    var unitsText by rememberSaveable(mealKey) {
         mutableStateOf(initialMeal?.let { UnitsFormatter.format(it.insulinUnits) } ?: "2")
     }
-    var carbsText by remember(initialMeal) {
+    var carbsText by rememberSaveable(mealKey) {
         mutableStateOf(initialMeal?.carbsGrams?.takeIf { it > 0 }?.toString() ?: "30")
     }
-    var smallExample by remember(initialMeal) {
-        mutableStateOf(initialMeal?.exampleFor(PortionSize.SMALL) ?: "")
+    var smallExample by rememberSaveable(mealKey) {
+        mutableStateOf(initialMeal?.smallExample.orEmpty())
     }
-    var mediumExample by remember(initialMeal) {
-        mutableStateOf(initialMeal?.exampleFor(PortionSize.MEDIUM) ?: "")
+    var mediumExample by rememberSaveable(mealKey) {
+        mutableStateOf(initialMeal?.mediumExample.orEmpty())
     }
-    var largeExample by remember(initialMeal) {
-        mutableStateOf(initialMeal?.exampleFor(PortionSize.LARGE) ?: "")
+    var largeExample by rememberSaveable(mealKey) {
+        mutableStateOf(initialMeal?.largeExample.orEmpty())
     }
 
     val previewUnits = when (inputMode) {
@@ -372,7 +371,7 @@ private fun MealEditorDialog(
                 if (inputMode == MealInputMode.DIRECT_UNITS) {
                     OutlinedTextField(
                         value = unitsText,
-                        onValueChange = { unitsText = it },
+                        onValueChange = { unitsText = UnitsFormatter.sanitizeDecimalInput(it) },
                         label = { Text("Unidades de una porción mediana") },
                         suffix = { Text("U") },
                         singleLine = true,
@@ -385,7 +384,7 @@ private fun MealEditorDialog(
                 } else {
                     OutlinedTextField(
                         value = carbsText,
-                        onValueChange = { carbsText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { carbsText = it.filter { ch -> ch.isDigit() }.take(3) },
                         label = { Text("Gramos de carbos (porción mediana)") },
                         suffix = { Text("g") },
                         singleLine = true,
@@ -399,7 +398,7 @@ private fun MealEditorDialog(
                         text = "Con tu ratio actual (1 U cada $carbRatio g) equivale a +${UnitsFormatter.format(previewUnits)} U",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = RosePrimary
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
@@ -419,7 +418,7 @@ private fun MealEditorDialog(
                     value = smallExample,
                     onValueChange = { smallExample = it },
                     label = { Text("Qué sería Chica") },
-                    placeholder = { Text("Ej: medio plato") },
+                    placeholder = { Text(initialMeal?.exampleFor(PortionSize.SMALL) ?: PortionSize.SMALL.defaultExample) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -427,7 +426,7 @@ private fun MealEditorDialog(
                     value = mediumExample,
                     onValueChange = { mediumExample = it },
                     label = { Text("Qué sería Mediana") },
-                    placeholder = { Text("Ej: 1 plato normal") },
+                    placeholder = { Text(initialMeal?.exampleFor(PortionSize.MEDIUM) ?: PortionSize.MEDIUM.defaultExample) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -435,7 +434,7 @@ private fun MealEditorDialog(
                     value = largeExample,
                     onValueChange = { largeExample = it },
                     label = { Text("Qué sería Grande") },
-                    placeholder = { Text("Ej: plato bien lleno o repetís") },
+                    placeholder = { Text(initialMeal?.exampleFor(PortionSize.LARGE) ?: PortionSize.LARGE.defaultExample) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

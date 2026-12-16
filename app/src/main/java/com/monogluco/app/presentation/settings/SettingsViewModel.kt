@@ -2,24 +2,29 @@ package com.monogluco.app.presentation.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.monogluco.app.data.local.MonoGlucoBackupManager
 import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.domain.model.DoseRoundingMode
+import com.monogluco.app.domain.model.InsulinParameterValidator
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.domain.repository.ReminderScheduler
 import com.monogluco.app.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val backupManager: MonoGlucoBackupManager? = null
 ) : ViewModel() {
 
     private val sharedParameters = settingsRepository.observeParameters()
@@ -47,9 +52,9 @@ class SettingsViewModel(
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     fun setThemeMode(mode: AppThemeMode) {
-        val current = loadedParameters.value ?: parameters.value
-        if (current.themeMode == mode) return
         viewModelScope.launch {
+            val current = loadedParameters.value ?: settingsRepository.observeParameters().first()
+            if (current.themeMode == mode) return@launch
             settingsRepository.updateParameters(current.copy(themeMode = mode))
         }
     }
@@ -63,14 +68,27 @@ class SettingsViewModel(
         penStep: PenStep
     ) {
         val current = loadedParameters.value ?: parameters.value
-        val safeMin = normalRangeMin.coerceIn(50, 140)
-        val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 80), 260)
-        val safeIsf = sensitivityFactor.coerceIn(5, 200)
-        val safeCarb = carbRatio.coerceIn(1, 60)
+        val safeMin = normalRangeMin.coerceIn(
+            InsulinParameterValidator.MIN_NORMAL_LOW,
+            InsulinParameterValidator.MIN_NORMAL_HIGH
+        )
+        val safeMax = normalRangeMax.coerceIn(
+            maxOf(safeMin + InsulinParameterValidator.MIN_RANGE_GAP, InsulinParameterValidator.MAX_NORMAL_LOW),
+            InsulinParameterValidator.MAX_NORMAL_HIGH
+        )
+        val safeTarget = InsulinParameterValidator.sanitizeTarget(targetGlucose, safeMin, safeMax)
+        val safeIsf = sensitivityFactor.coerceIn(
+            InsulinParameterValidator.MIN_ISF,
+            InsulinParameterValidator.MAX_ISF
+        )
+        val safeCarb = carbRatio.coerceIn(
+            InsulinParameterValidator.MIN_CARB_RATIO,
+            InsulinParameterValidator.MAX_CARB_RATIO
+        )
         val sanitized = current.copy(
             normalRangeMinMgDl = safeMin,
             normalRangeMaxMgDl = safeMax,
-            targetGlucoseMgDl = targetGlucose.coerceIn(80, 240),
+            targetGlucoseMgDl = safeTarget,
             sensitivityFactorMgDlPerUnit = safeIsf,
             carbRatioGramsPerUnit = safeCarb,
             morningIsf = safeIsf,
@@ -112,15 +130,22 @@ class SettingsViewModel(
         postMealReminderEnabled: Boolean = parameters.value.postMealReminderEnabled
     ) {
         val current = parameters.value
-        val safeMin = normalRangeMin.coerceIn(50, 140)
-        val safeMax = normalRangeMax.coerceIn(maxOf(safeMin + 10, 80), 260)
+        val safeMin = normalRangeMin.coerceIn(
+            InsulinParameterValidator.MIN_NORMAL_LOW,
+            InsulinParameterValidator.MIN_NORMAL_HIGH
+        )
+        val safeMax = normalRangeMax.coerceIn(
+            maxOf(safeMin + InsulinParameterValidator.MIN_RANGE_GAP, InsulinParameterValidator.MAX_NORMAL_LOW),
+            InsulinParameterValidator.MAX_NORMAL_HIGH
+        )
+        val safeTarget = InsulinParameterValidator.sanitizeTarget(targetGlucose, safeMin, safeMax)
         val safeHour = basalReminderHour.coerceIn(0, 23)
         val safeMinute = basalReminderMinute.coerceIn(0, 59)
 
         val sanitized = current.copy(
             normalRangeMinMgDl = safeMin,
             normalRangeMaxMgDl = safeMax,
-            targetGlucoseMgDl = targetGlucose.coerceIn(80, 240),
+            targetGlucoseMgDl = safeTarget,
             sensitivityFactorMgDlPerUnit = sensitivityFactor.coerceIn(5, 200),
             carbRatioGramsPerUnit = carbRatio.coerceIn(1, 60),
             maxSafeDoseUnits = maxSafeDose.coerceIn(1.0, 40.0),
@@ -153,6 +178,36 @@ class SettingsViewModel(
                 reminderScheduler.cancelPostDoseReminder()
             }
             _messages.emit("Parámetros y recordatorios guardados")
+        }
+    }
+
+    suspend fun buildBackupJson(): Result<String> {
+        val manager = backupManager ?: return Result.failure(IllegalStateException("Backup no disponible"))
+        return try {
+            Result.success(manager.exportBackupJson())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun notifyMessage(message: String) {
+        viewModelScope.launch {
+            _messages.emit(message)
+        }
+    }
+
+    fun importBackupJson(rawJson: String) {
+        val manager = backupManager ?: return
+        viewModelScope.launch {
+            manager.importBackupJson(rawJson)
+                .onSuccess { count ->
+                    _messages.emit("Respaldo restaurado ($count controles, comidas y ajustes)")
+                }
+                .onFailure {
+                    _messages.emit("El archivo de respaldo no es válido o está dañado")
+                }
         }
     }
 }

@@ -1,12 +1,24 @@
 package com.monogluco.app.presentation.calculator
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +69,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,9 +80,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -95,23 +112,19 @@ import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.model.SelectedMeal
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
-import com.monogluco.app.presentation.theme.BlushSurfaceVariant
 import com.monogluco.app.presentation.theme.CalmPlum
 import com.monogluco.app.presentation.theme.DangerRed
-import com.monogluco.app.presentation.theme.DangerRedContainer
 import com.monogluco.app.presentation.theme.DoseRose
 import com.monogluco.app.presentation.theme.LocalIsDarkTheme
-import com.monogluco.app.presentation.theme.RoseOutline
 import com.monogluco.app.presentation.theme.RoseBright
 import com.monogluco.app.presentation.theme.RosePrimary
-import com.monogluco.app.presentation.theme.RosePrimaryDark
-import com.monogluco.app.presentation.theme.RoseTextPrimary
-import com.monogluco.app.presentation.theme.RoseTextSecondary
 import com.monogluco.app.presentation.theme.SafeGreen
-import com.monogluco.app.presentation.theme.SafeGreenContainer
-import com.monogluco.app.presentation.theme.SakuraContainer
 import com.monogluco.app.presentation.theme.WarningAmber
-import com.monogluco.app.presentation.theme.WarningAmberContainer
+import com.monogluco.app.presentation.theme.dangerStatusColors
+import com.monogluco.app.presentation.theme.highDoseStatusColors
+import com.monogluco.app.presentation.theme.safeStatusColors
+import com.monogluco.app.presentation.theme.warningStatusColors
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 @Composable
@@ -122,18 +135,45 @@ fun CalculatorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var showFoodCatalogDialog by remember { mutableStateOf(false) }
+    var showFoodCatalogDialog by rememberSaveable { mutableStateOf(false) }
     val hasDraftData = state.glucoseInput.isNotEmpty() ||
         state.selectedMeals.isNotEmpty() ||
         state.totalExtraUnits > 0.0 ||
         state.isExercisePlanned
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { /* Se registra igualmente el temporizador local en pantalla */ }
+    )
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onTimeTick()
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            viewModel.onTimeTick()
+        }
+    }
 
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.effects.collect { effect ->
                 when (effect) {
                     is CalculatorEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+                    is CalculatorEffect.ShowUndoableSave -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = effect.message,
+                            actionLabel = "Deshacer",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.onUndoLastDose(effect.recordId)
+                        }
+                    }
                 }
             }
         }
@@ -160,6 +200,15 @@ fun CalculatorScreen(
                 onToggle = viewModel::onToggleBasalToday
             )
 
+            // Cuenta regresiva en vivo de 15 minutos tras registrar una hipoglucemia
+            state.hypoTimerEndEpochMillis?.let { endMillis ->
+                HypoCountdownBanner(
+                    endEpochMillis = endMillis,
+                    onCancel = viewModel::onCancelHypoTimer,
+                    onExpired = viewModel::onHypoTimerExpired
+                )
+            }
+
             // Banner de insulina activa (solo si está activada en Ajustes)
             AnimatedVisibility(visible = state.parameters.activeInsulinEnabled && state.activeInsulinUnits > 0.05) {
                 ActiveInsulinBanner(
@@ -180,9 +229,11 @@ fun CalculatorScreen(
             AnimatedVisibility(visible = state.parameters.useTimeSlotParameters) {
                 TimeSlotSelectorCard(
                     activeSlot = state.activeTimeSlot,
+                    isOverridden = state.isTimeSlotOverridden,
                     isf = state.parameters.sensitivityFactorMgDlPerUnit,
                     carbRatio = state.parameters.carbRatioGramsPerUnit,
-                    onSelectSlot = viewModel::onSelectTimeSlot
+                    onSelectSlot = viewModel::onSelectTimeSlot,
+                    onResetAuto = viewModel::onClearTimeSlotOverride
                 )
             }
 
@@ -209,6 +260,7 @@ fun CalculatorScreen(
                 availableMeals = state.availableMeals,
                 selectedMeals = state.selectedMeals,
                 carbRatio = state.parameters.carbRatioGramsPerUnit,
+                penStepUnits = state.parameters.penStepUnits.stepUnits,
                 selectedQuickExtra = state.selectedQuickExtra,
                 selectedCatalogFoods = state.selectedCatalogFoods,
                 manualExtraUnits = state.manualExtraUnits,
@@ -234,10 +286,25 @@ fun CalculatorScreen(
             ResultSummaryCard(
                 result = state.calculation,
                 normalRangeMinMgDl = state.parameters.normalRangeMinMgDl,
+                penStepUnits = state.parameters.penStepUnits.stepUnits,
                 penStepLabel = state.parameters.penStepUnits.label,
+                maxSafeDoseUnits = state.parameters.maxSafeDoseUnits,
                 onRegisterDose = { customUnits, note ->
                     focusManager.clearFocus()
                     viewModel.onRegisterDose(customUnits, note)
+                },
+                onRegisterHypoglycemia = { startTimer ->
+                    focusManager.clearFocus()
+                    if (startTimer && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    viewModel.onRegisterHypoglycemia(startFifteenMinTimer = startTimer)
                 }
             )
 
@@ -258,16 +325,90 @@ fun CalculatorScreen(
 }
 
 @Composable
+private fun HypoCountdownBanner(
+    endEpochMillis: Long,
+    onCancel: () -> Unit,
+    onExpired: () -> Unit
+) {
+    val danger = dangerStatusColors()
+    var remainingSeconds by remember(endEpochMillis) {
+        mutableIntStateOf(((endEpochMillis - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0))
+    }
+
+    LaunchedEffect(endEpochMillis) {
+        while (true) {
+            val left = ((endEpochMillis - System.currentTimeMillis()) / 1000L).toInt()
+            if (left <= 0) {
+                remainingSeconds = 0
+                onExpired()
+                break
+            }
+            remainingSeconds = left
+            delay(1_000L)
+        }
+    }
+
+    val minutes = remainingSeconds / 60
+    val seconds = remainingSeconds % 60
+    val formatted = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = danger.container,
+        border = BorderStroke(1.2.dp, danger.accent.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.HourglassTop,
+                    contentDescription = null,
+                    tint = danger.accent
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Re-control por baja en $formatted",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = danger.accent
+                    )
+                    Text(
+                        text = "Regla de los 15 min · Medite al terminar para confirmar que subió",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = danger.content
+                    )
+                }
+            }
+            TextButton(onClick = onCancel) {
+                Text("Ya me medí", color = danger.accent, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun TimeSlotSelectorCard(
     activeSlot: DayTimeSlot,
+    isOverridden: Boolean,
     isf: Int,
     carbRatio: Int,
-    onSelectSlot: (DayTimeSlot) -> Unit
+    onSelectSlot: (DayTimeSlot) -> Unit,
+    onResetAuto: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, RoseOutline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
@@ -279,7 +420,7 @@ private fun TimeSlotSelectorCard(
                 Icon(
                     imageVector = Icons.Default.Schedule,
                     contentDescription = null,
-                    tint = RosePrimary,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -289,7 +430,10 @@ private fun TimeSlotSelectorCard(
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 DayTimeSlot.entries.forEach { slot ->
                     FilterChip(
                         selected = activeSlot == slot,
@@ -300,6 +444,11 @@ private fun TimeSlotSelectorCard(
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
+                }
+                if (isOverridden) {
+                    TextButton(onClick = onResetAuto) {
+                        Text("Automático", color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -324,6 +473,7 @@ private fun StepNumberBadge(number: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GlucoseInputStepCard(
     glucoseInput: String,
@@ -338,13 +488,18 @@ private fun GlucoseInputStepCard(
     onResetAll: () -> Unit,
     onDone: () -> Unit
 ) {
+    val warning = warningStatusColors()
+    val danger = dangerStatusColors()
+    val safe = safeStatusColors()
+    val high = highDoseStatusColors()
+
     val numeric = glucoseInput.toIntOrNull()
     val statusPill: Pair<String, Pair<Color, Color>>? = when {
         numeric == null -> null
-        numeric < 20 || numeric > 600 -> "Revisar" to (WarningAmberContainer to WarningAmber)
-        numeric < normalMin -> "Baja" to (DangerRedContainer to DangerRed)
-        numeric <= normalMax -> "En tu rango" to (SafeGreenContainer to SafeGreen)
-        else -> "Arriba del rango" to (SakuraContainer to RosePrimaryDark)
+        numeric < 20 || numeric > 600 -> "Revisar" to (warning.container to warning.accent)
+        numeric < normalMin -> "Baja" to (danger.container to danger.accent)
+        numeric <= normalMax -> "En tu rango" to (safe.container to safe.accent)
+        else -> "Arriba del rango" to (high.container to high.content)
     }
 
     Card(
@@ -383,7 +538,7 @@ private fun GlucoseInputStepCard(
                     }
                 } else if (hasDraftData) {
                     TextButton(onClick = onResetAll) {
-                        Text("Limpiar todo", color = RosePrimary)
+                        Text("Limpiar todo", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -393,7 +548,7 @@ private fun GlucoseInputStepCard(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onResetAll) {
-                        Text("Limpiar todo", color = RosePrimary)
+                        Text("Limpiar todo", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -447,13 +602,14 @@ private fun GlucoseInputStepCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                MiniInfoChip("Rango $normalMin–$normalMax", Modifier.weight(1f))
-                MiniInfoChip("Meta $target", Modifier.weight(0.8f))
-                MiniInfoChip("1 U = -$isf / ${carbRatio}g", Modifier.weight(1.1f))
+                MiniInfoChip("Rango $normalMin–$normalMax")
+                MiniInfoChip("Meta $target")
+                MiniInfoChip("1 U = -$isf / ${carbRatio}g")
             }
         }
     }
@@ -483,6 +639,7 @@ private fun MealsStepCard(
     availableMeals: List<MealPreset>,
     selectedMeals: List<SelectedMeal>,
     carbRatio: Int,
+    penStepUnits: Double,
     selectedQuickExtra: QuickExtraOption,
     selectedCatalogFoods: List<SelectedCatalogFood>,
     manualExtraUnits: Double,
@@ -697,7 +854,7 @@ private fun MealsStepCard(
                         onClick = onOpenFoodCatalog,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.2.dp, RosePrimary)
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
@@ -785,12 +942,13 @@ private fun MealsStepCard(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            val stepLabel = UnitsFormatter.format(penStepUnits)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
-                                    onClick = { onAdjustManualExtra(-0.5) },
+                                    onClick = { onAdjustManualExtra(-penStepUnits) },
                                     enabled = manualExtraUnits > 0.0
                                 ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "Restar 0.5 unidades")
+                                    Icon(Icons.Default.Remove, contentDescription = "Restar $stepLabel unidades")
                                 }
                                 Text(
                                     text = "+${UnitsFormatter.format(manualExtraUnits)} U",
@@ -799,8 +957,8 @@ private fun MealsStepCard(
                                     modifier = Modifier.width(54.dp),
                                     textAlign = TextAlign.Center
                                 )
-                                IconButton(onClick = { onAdjustManualExtra(0.5) }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Sumar 0.5 unidades")
+                                IconButton(onClick = { onAdjustManualExtra(penStepUnits) }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Sumar $stepLabel unidades")
                                 }
                             }
                         }
@@ -1252,10 +1410,11 @@ private fun ActiveInsulinBanner(
     activeInsulinUnits: Double,
     windowHours: Double
 ) {
+    val warning = warningStatusColors()
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = WarningAmberContainer,
-        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f))
+        color = warning.container,
+        border = BorderStroke(1.dp, warning.accent.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier
@@ -1266,19 +1425,19 @@ private fun ActiveInsulinBanner(
             Icon(
                 imageVector = Icons.Default.HourglassTop,
                 contentDescription = null,
-                tint = WarningAmber
+                tint = warning.accent
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
                     text = "Insulina activa estimada: ${UnitsFormatter.format(activeInsulinUnits)} U",
                     style = MaterialTheme.typography.labelLarge,
-                    color = WarningAmber
+                    color = warning.accent
                 )
                 Text(
-                    text = "Todavía tenés dosis haciendo efecto (ventana de ${UnitsFormatter.format(windowHours)} hs). Si necesitás insulina ahora, se descuenta sola.",
+                    text = "Todavía tenés dosis haciendo efecto (ventana de ${UnitsFormatter.format(windowHours)} hs). Si estás alta, se descuenta de la corrección.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF5A3700)
+                    color = warning.content
                 )
             }
         }
@@ -1289,12 +1448,19 @@ private fun ActiveInsulinBanner(
 private fun ResultSummaryCard(
     result: BolusCalculationResult,
     normalRangeMinMgDl: Int,
+    penStepUnits: Double,
     penStepLabel: String,
-    onRegisterDose: (Double?, String) -> Unit
+    maxSafeDoseUnits: Double,
+    onRegisterDose: (Double?, String) -> Unit,
+    onRegisterHypoglycemia: (Boolean) -> Unit
 ) {
-    var showHighDoseConfirm by remember { mutableStateOf(false) }
-    var showAdjustDialog by remember { mutableStateOf(false) }
+    var pendingHighDoseUnits by rememberSaveable { mutableStateOf<Double?>(null) }
+    var pendingHighDoseNote by rememberSaveable { mutableStateOf("") }
+    var showHighDoseConfirm by rememberSaveable { mutableStateOf(false) }
+    var showAdjustDialog by rememberSaveable { mutableStateOf(false) }
     val isDark = LocalIsDarkTheme.current
+    val warning = warningStatusColors()
+    val danger = dangerStatusColors()
     when (result) {
         is BolusCalculationResult.WaitingInput -> {
             Surface(
@@ -1335,8 +1501,8 @@ private fun ResultSummaryCard(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = WarningAmberContainer),
-                border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f))
+                colors = CardDefaults.cardColors(containerColor = warning.container),
+                border = BorderStroke(1.dp, warning.accent.copy(alpha = 0.35f))
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -1345,7 +1511,7 @@ private fun ResultSummaryCard(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = WarningAmber,
+                        tint = warning.accent,
                         modifier = Modifier.size(32.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -1353,12 +1519,12 @@ private fun ResultSummaryCard(
                         Text(
                             text = "Freno de seguridad activado",
                             style = MaterialTheme.typography.titleMedium,
-                            color = WarningAmber
+                            color = warning.accent
                         )
                         Text(
                             text = "Por precaución solo calculamos valores entre 20 y 600 mg/dL.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF5A3700)
+                            color = warning.content
                         )
                     }
                 }
@@ -1367,32 +1533,102 @@ private fun ResultSummaryCard(
 
         is BolusCalculationResult.HypoglycemiaAlert -> {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Assertive },
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = DangerRedContainer),
-                border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.4f))
+                colors = CardDefaults.cardColors(containerColor = danger.container),
+                border = BorderStroke(1.2.dp, danger.accent.copy(alpha = 0.45f))
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = null,
-                            tint = DangerRed,
+                            tint = danger.accent,
                             modifier = Modifier.size(32.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "0 U — Alerta de Hipoglucemia",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DangerRed
+                            color = danger.accent
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "No te apliques insulina con ${result.glucoseMgDl} mg/dL (está debajo de tu mínimo normal de $normalRangeMinMgDl mg/dL). Consumí 15 g de azúcar rápida (jugo, caramelos o agua con azúcar) y volvé a medirte en 15 minutos.",
+                        text = "No te apliques insulina con ${result.glucoseMgDl} mg/dL (está debajo de tu mínimo normal de $normalRangeMinMgDl mg/dL). Regla de los 15 minutos: consumí 15 g de azúcar rápida y volvé a medirte en 15 min.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF7F1D1D)
+                        color = danger.content
                     )
+
+                    Text(
+                        text = "Ejemplos rápidos de 15 g de rescate:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = danger.accent
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RescueOptionMiniCard(
+                            emoji = "🧃",
+                            title = "Medio vaso",
+                            detail = "150 ml jugo o gaseosa común",
+                            contentColor = danger.content,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RescueOptionMiniCard(
+                            emoji = "🍬",
+                            title = "3 sobrecitos",
+                            detail = "Azúcar común en agua",
+                            contentColor = danger.content,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RescueOptionMiniCard(
+                            emoji = "🍭",
+                            title = "3–4 caramelos",
+                            detail = "Masticables (no diet)",
+                            contentColor = danger.content,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Button(
+                        onClick = { onRegisterHypoglycemia(true) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = danger.accent,
+                            contentColor = if (isDark) Color(0xFF1A1115) else Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.HourglassTop,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Guardar baja y avisarme en 15 min",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    TextButton(
+                        onClick = { onRegisterHypoglycemia(false) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Solo guardar baja (0 U) en el historial",
+                            color = danger.accent,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }
@@ -1436,6 +1672,7 @@ private fun ResultSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1489,7 +1726,7 @@ private fun ResultSummaryCard(
                             }
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
-                                color = RoseOutline.copy(alpha = 0.6f)
+                                color = MaterialTheme.colorScheme.outlineVariant
                             )
                             BreakdownRow(
                                 label = "Cuenta exacta",
@@ -1529,6 +1766,8 @@ private fun ResultSummaryCard(
                     Button(
                         onClick = {
                             if (result.exceedsMaxSafeDose) {
+                                pendingHighDoseUnits = null
+                                pendingHighDoseNote = ""
                                 showHighDoseConfirm = true
                             } else {
                                 onRegisterDose(null, "")
@@ -1566,17 +1805,18 @@ private fun ResultSummaryCard(
             }
 
             if (showHighDoseConfirm) {
+                val unitsToConfirm = pendingHighDoseUnits ?: result.suggestedUnits
                 AlertDialog(
                     onDismissRequest = { showHighDoseConfirm = false },
-                    title = { Text("Dosis alta (${UnitsFormatter.format(result.suggestedUnits)} U)") },
+                    title = { Text("Dosis alta (${UnitsFormatter.format(unitsToConfirm)} U)") },
                     text = {
-                        Text("Esta dosis supera tu tope máximo configurado. Revisá la glucemia y las comidas antes de aplicar. ¿Querés registrarla igual?")
+                        Text("Esta dosis supera tu tope máximo configurado (${UnitsFormatter.format(maxSafeDoseUnits)} U). Revisá la glucemia y las comidas antes de aplicar. ¿Querés registrarla igual?")
                     },
                     confirmButton = {
                         TextButton(onClick = {
                             showHighDoseConfirm = false
-                            onRegisterDose(null, "")
-                        }) { Text("Sí, registrar", color = DangerRed) }
+                            onRegisterDose(pendingHighDoseUnits, pendingHighDoseNote)
+                        }) { Text("Sí, registrar", color = danger.accent) }
                     },
                     dismissButton = {
                         TextButton(onClick = { showHighDoseConfirm = false }) { Text("Revisar") }
@@ -1585,15 +1825,16 @@ private fun ResultSummaryCard(
             }
 
             if (showAdjustDialog) {
-                var customUnits by remember(result.suggestedUnits) { mutableStateOf(result.suggestedUnits) }
-                var noteText by remember { mutableStateOf("") }
+                var customUnits by rememberSaveable(result.suggestedUnits) { mutableDoubleStateOf(result.suggestedUnits) }
+                var noteText by rememberSaveable { mutableStateOf("") }
+                val stepLabel = UnitsFormatter.format(penStepUnits)
                 AlertDialog(
                     onDismissRequest = { showAdjustDialog = false },
                     title = { Text("Registrar con ajustes") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "Unidades que realmente aplicaste:",
+                                text = "Unidades que realmente aplicaste ($penStepLabel):",
                                 style = MaterialTheme.typography.labelLarge
                             )
                             Row(
@@ -1602,9 +1843,9 @@ private fun ResultSummaryCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(
-                                    onClick = { customUnits = (customUnits - 0.5).coerceAtLeast(0.0) },
+                                    onClick = { customUnits = (customUnits - penStepUnits).coerceAtLeast(0.0) },
                                     enabled = customUnits > 0.0
-                                ) { Icon(Icons.Default.Remove, contentDescription = "Restar 0.5 unidades") }
+                                ) { Icon(Icons.Default.Remove, contentDescription = "Restar $stepLabel unidades") }
                                 Text(
                                     text = "${UnitsFormatter.format(customUnits)} U",
                                     style = MaterialTheme.typography.headlineSmall,
@@ -1612,12 +1853,19 @@ private fun ResultSummaryCard(
                                     textAlign = TextAlign.Center
                                 )
                                 IconButton(
-                                    onClick = { customUnits = (customUnits + 0.5).coerceAtMost(60.0) }
-                                ) { Icon(Icons.Default.Add, contentDescription = "Sumar 0.5 unidades") }
+                                    onClick = { customUnits = (customUnits + penStepUnits).coerceAtMost(60.0) }
+                                ) { Icon(Icons.Default.Add, contentDescription = "Sumar $stepLabel unidades") }
+                            }
+                            if (customUnits > maxSafeDoseUnits) {
+                                Text(
+                                    text = "Supera tu tope habitual (${UnitsFormatter.format(maxSafeDoseUnits)} U). Te pediremos confirmación al guardar.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = danger.accent
+                                )
                             }
                             OutlinedTextField(
                                 value = noteText,
-                                onValueChange = { noteText = it.take(60) },
+                                onValueChange = { noteText = it.take(80) },
                                 label = { Text("Nota (opcional)") },
                                 placeholder = { Text("Ej: cena afuera, antes de dormir") },
                                 singleLine = true,
@@ -1628,7 +1876,13 @@ private fun ResultSummaryCard(
                     confirmButton = {
                         TextButton(onClick = {
                             showAdjustDialog = false
-                            onRegisterDose(customUnits, noteText)
+                            if (customUnits > maxSafeDoseUnits) {
+                                pendingHighDoseUnits = customUnits
+                                pendingHighDoseNote = noteText
+                                showHighDoseConfirm = true
+                            } else {
+                                onRegisterDose(customUnits, noteText)
+                            }
                         }) { Text("Guardar") }
                     },
                     dismissButton = {
@@ -1636,6 +1890,44 @@ private fun ResultSummaryCard(
                     }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RescueOptionMiniCard(
+    emoji: String,
+    title: String,
+    detail: String,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(text = emoji, fontSize = 20.sp)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                color = contentColor.copy(alpha = 0.9f),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
