@@ -38,7 +38,8 @@ class AlarmReminderScheduler(
             .withMinute(minute.coerceIn(0, 59))
             .withSecond(0)
             .withNano(0)
-        if (!trigger.isAfter(now)) {
+        // Margen de 2 segundos para evitar doble disparo si una alarma se ejecuta milisegundos antes
+        if (!trigger.isAfter(now.plusSeconds(2))) {
             trigger = trigger.plusDays(1)
         }
 
@@ -82,8 +83,42 @@ class AlarmReminderScheduler(
         manager.cancel(pendingIntent)
     }
 
+    override fun scheduleHypoRecheckReminder(triggerAtEpochMillis: Long) {
+        val manager = alarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ReminderBroadcastReceiver.ACTION_HYPO_RECHECK_REMINDER
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_HYPO_RECHECK,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val safeTrigger = maxOf(triggerAtEpochMillis, System.currentTimeMillis() + 5_000L)
+        manager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            safeTrigger,
+            pendingIntent
+        )
+    }
+
+    override fun cancelHypoRecheckReminder() {
+        val manager = alarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ReminderBroadcastReceiver.ACTION_HYPO_RECHECK_REMINDER
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_HYPO_RECHECK,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        manager.cancel(pendingIntent)
+    }
+
     private companion object {
         const val REQUEST_CODE_BASAL = 301
         const val REQUEST_CODE_POST_DOSE = 302
+        const val REQUEST_CODE_HYPO_RECHECK = 303
     }
 }

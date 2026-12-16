@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">MonoGluco</string>
+    <string name="widget_name">MonoGluco · Resumen rápido</string>
+    <string name="widget_description">Muestra tu último control, si ya aplicaste la insulina lenta de hoy y abre la calculadora en 1 toque.</string>
+    <string name="widget_cta_calculate">Calcular</string>
+    <string name="widget_empty_control">Sin controles registrados aún</string>
+    <string name="widget_tap_to_open">Tocá para abrir la calculadora</string>
+    <string name="widget_basal_pending">○ Lenta de hoy pendiente · Tocá para marcar</string>
 </resources>

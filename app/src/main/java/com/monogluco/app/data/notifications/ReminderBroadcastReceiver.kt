@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.monogluco.app.MonoGlucoApplication
 import com.monogluco.app.di.AppContainer
+import com.monogluco.app.presentation.widget.MonoGlucoWidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,14 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     ACTION_BASAL_REMINDER -> handleBasalReminder(appContext, container)
+                    ACTION_MARK_BASAL_FROM_NOTIFICATION -> {
+                        container.doseHistoryRepository.markBasalAppliedToday(System.currentTimeMillis())
+                        MonoGlucoNotificationHelper.cancelNotification(
+                            appContext,
+                            MonoGlucoNotificationHelper.NOTIFICATION_ID_BASAL
+                        )
+                        MonoGlucoWidgetUpdater.requestUpdate(appContext)
+                    }
                     ACTION_POST_DOSE_REMINDER -> {
                         MonoGlucoNotificationHelper.showReminder(
                             context = appContext,
@@ -34,9 +43,27 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                             body = "Pasaron 2 horas desde tu última aplicación. Cuando puedas, medite para ver cómo quedaste."
                         )
                     }
+                    ACTION_HYPO_RECHECK_REMINDER -> {
+                        container.doseHistoryRepository.setHypoTimerEndMillis(null)
+                        MonoGlucoNotificationHelper.showReminder(
+                            context = appContext,
+                            notificationId = MonoGlucoNotificationHelper.NOTIFICATION_ID_HYPO_RECHECK,
+                            title = "🐵 Pasaron 15 minutos — Volvé a medirte",
+                            body = "Chequeá si tu glucemia ya subió de tu mínimo normal. Si sigue baja, repetí otros 15 g de azúcar rápida.",
+                            urgent = true
+                        )
+                    }
+                    Intent.ACTION_BOOT_COMPLETED,
+                    Intent.ACTION_MY_PACKAGE_REPLACED,
+                    Intent.ACTION_TIME_CHANGED,
+                    Intent.ACTION_TIMEZONE_CHANGED -> {
+                        resyncRemindersAfterSystemEvent(appContext, container)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Exception) {
+                // Evita crashear el proceso en background si ocurre un fallo transitorio de I/O o permisos
             } finally {
                 pendingResult.finish()
             }
@@ -52,12 +79,7 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
             Instant.ofEpochMilli(lastBasalMillis).atZone(ZoneId.systemDefault()).toLocalDate() == today
 
         if (!alreadyAppliedToday && params.basalReminderEnabled) {
-            MonoGlucoNotificationHelper.showReminder(
-                context = context,
-                notificationId = MonoGlucoNotificationHelper.NOTIFICATION_ID_BASAL,
-                title = "🐵 ¿Ya te pusiste la lenta hoy?",
-                body = "Todavía no marcaste la insulina basal de hoy en MonoGluco. Tocá para registrarla."
-            )
+            MonoGlucoNotificationHelper.showBasalReminder(context)
         }
 
         // Reprogramar para mañana si sigue habilitado
@@ -68,10 +90,27 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                 minute = params.basalReminderMinute
             )
         }
+        MonoGlucoWidgetUpdater.requestUpdate(context)
+    }
+
+    private suspend fun resyncRemindersAfterSystemEvent(context: Context, container: AppContainer) {
+        val params = container.settingsRepository.observeParameters().first()
+        container.reminderScheduler.syncBasalDailyReminder(
+            enabled = params.basalReminderEnabled,
+            hour = params.basalReminderHour,
+            minute = params.basalReminderMinute
+        )
+        val hypoEndMillis = container.doseHistoryRepository.observeHypoTimerEndMillis().first()
+        if (hypoEndMillis != null && hypoEndMillis > System.currentTimeMillis()) {
+            container.reminderScheduler.scheduleHypoRecheckReminder(hypoEndMillis)
+        }
+        MonoGlucoWidgetUpdater.requestUpdate(context)
     }
 
     companion object {
         const val ACTION_BASAL_REMINDER = "com.monogluco.app.ACTION_BASAL_REMINDER"
+        const val ACTION_MARK_BASAL_FROM_NOTIFICATION = "com.monogluco.app.ACTION_MARK_BASAL_FROM_NOTIFICATION"
         const val ACTION_POST_DOSE_REMINDER = "com.monogluco.app.ACTION_POST_DOSE_REMINDER"
+        const val ACTION_HYPO_RECHECK_REMINDER = "com.monogluco.app.ACTION_HYPO_RECHECK_REMINDER"
     }
 }
