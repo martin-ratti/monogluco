@@ -225,4 +225,27 @@ class SettingsViewModelTest {
         assertTrue(repo.state.value.trendAdjustmentEnabled)
         collectJob.cancel()
     }
+
+    @Test
+    fun `setPatientName trims, caps at 60 chars, clears, and preserves existing settings`() = runTest {
+        val repo = FakeSettingsRepository(
+            InsulinParameters(
+                hasCompletedOnboarding = true,
+                targetGlucoseMgDl = 140
+            )
+        )
+        val viewModel = SettingsViewModel(repo, FakeReminderScheduler())
+
+        val longName = "  " + "A".repeat(75) + "  "
+        viewModel.setPatientName(longName)
+        advanceUntilIdle()
+
+        assertEquals("A".repeat(60), repo.state.value.patientName)
+        assertTrue(repo.state.value.hasCompletedOnboarding)
+        assertEquals(140, repo.state.value.targetGlucoseMgDl)
+
+        viewModel.setPatientName("   ")
+        advanceUntilIdle()
+        assertEquals("", repo.state.value.patientName)
+    }
 }

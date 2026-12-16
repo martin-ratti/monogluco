@@ -27,4 +27,15 @@ class CommonFoodsCatalogTest {
         val result = CommonFoodsCatalog.search("alimento_inexistente_xyz")
         assertTrue(result.isEmpty())
     }
+
+    @Test
+    fun `category filter narrows catalog accurately`() {
+        val sweet = CommonFoodsCatalog.search("", FoodCategory.SWEET)
+        assertTrue(sweet.isNotEmpty())
+        assertTrue(sweet.all { it.category == FoodCategory.SWEET })
+        assertTrue(sweet.any { it.id == "cf_helado" })
+
+        val heladoInSavory = CommonFoodsCatalog.search("helado", FoodCategory.SAVORY)
+        assertTrue(heladoInSavory.isEmpty())
+    }
 }

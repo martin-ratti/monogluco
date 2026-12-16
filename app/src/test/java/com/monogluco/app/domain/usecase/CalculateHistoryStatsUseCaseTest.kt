@@ -1,10 +1,13 @@
 package com.monogluco.app.domain.usecase
 
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.HistoryDayMoment
 import com.monogluco.app.domain.model.HistoryPeriodFilter
 import com.monogluco.app.domain.model.InsulinParameters
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -87,5 +90,59 @@ class CalculateHistoryStatsUseCaseTest {
         assertEquals(1, night.count)
         assertEquals(210, night.averageGlucoseMgDl)
         assertEquals(0, early.count)
+    }
+
+    @Test
+    fun `computes SD and CV from 3 controls, GMI from 14 controls, and enriches chart points`() {
+        val now = 100_000_000_000L
+
+        // Solo 2 controles: SD, CV y GMI siguen en null
+        val twoRecords = listOf(
+            DoseRecord("1", now - 1000, 100, "Desayuno", 0.0, 2.0, 2.0, glucoseTrend = GlucoseTrend.STABLE),
+            DoseRecord("2", now - 2000, 150, "Almuerzo", 1.0, 2.0, 3.0, hadExerciseAdjustment = true)
+        )
+        val twoStats = useCase(twoRecords, params, HistoryPeriodFilter.ALL, now)
+        assertNull(twoStats.glucoseStdDevMgDl)
+        assertNull(twoStats.glucoseCvPercent)
+        assertNull(twoStats.estimatedGmiPercent)
+        assertEquals(3.0, twoStats.chartPoints[0].appliedUnits, 0.01)
+        assertEquals("Almuerzo", twoStats.chartPoints[0].mealSummary)
+        assertTrue(twoStats.chartPoints[0].hadExerciseAdjustment)
+        assertEquals(GlucoseTrend.STABLE, twoStats.chartPoints[1].glucoseTrend)
+
+        // 3 controles con media 120 y valores 90, 120, 150 -> varianza = 600, SD ≈ 24.49 -> 24, CV ≈ 20%
+        val threeRecords = twoRecords + DoseRecord("3", now - 3000, 110, "Merienda", 0.0, 1.0, 1.0)
+        val threeUniform = listOf(
+            DoseRecord("u1", now - 1000, 90, "C1", 0.0, 1.0, 1.0),
+            DoseRecord("u2", now - 2000, 120, "C2", 0.0, 2.0, 2.0),
+            DoseRecord("u3", now - 3000, 150, "C3", 1.0, 2.0, 3.0)
+        )
+        val threeStats = useCase(threeUniform, params, HistoryPeriodFilter.ALL, now)
+        assertEquals(24, threeStats.glucoseStdDevMgDl)
+        assertEquals(20, threeStats.glucoseCvPercent)
+        assertNull(threeStats.estimatedGmiPercent)
+        assertEquals(3, useCase(threeRecords, params, HistoryPeriodFilter.ALL, now).totalControls)
+
+        // 14 controles en 140 mg/dL -> GMI = 3.31 + 0.02392 * 140 = 6.6588 -> 6.7%
+        val fourteenRecords = (1..14).map { idx ->
+            DoseRecord("g$idx", now - idx * 3_600_000L, 140, "Control $idx", 0.0, 2.0, 2.0)
+        }
+        val gmiStats = useCase(fourteenRecords, params, HistoryPeriodFilter.DAYS_14, now)
+        assertEquals(6.7, gmiStats.estimatedGmiPercent ?: 0.0, 0.01)
+        assertEquals(0, gmiStats.glucoseCvPercent)
+    }
+
+    @Test
+    fun `filters records accurately with 14-day period window`() {
+        val now = 100_000_000_000L
+        val records = listOf(
+            DoseRecord("d3", now - (3 * oneDayMs), 115, "Día 3", 0.0, 2.0, 2.0),
+            DoseRecord("d10", now - (10 * oneDayMs), 165, "Día 10", 1.0, 2.0, 3.0),
+            DoseRecord("d20", now - (20 * oneDayMs), 220, "Día 20", 2.0, 2.0, 4.0)
+        )
+
+        val stats14 = useCase(records, params, HistoryPeriodFilter.DAYS_14, now)
+        assertEquals(2, stats14.totalControls)
+        assertEquals(140, stats14.averageGlucoseMgDl)
     }
 }

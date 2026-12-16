@@ -88,6 +88,11 @@ class HistoryViewModelTest {
         assertEquals(1, viewModel.uiState.value.records.size)
         assertEquals(100, viewModel.uiState.value.stats.inRangePercent)
 
+        // DAYS_14 -> sigue incluyendo solo hace 2 días (excluye el de hace 15 días)
+        viewModel.onPeriodSelected(HistoryPeriodFilter.DAYS_14)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.records.size)
+
         viewModel.onPeriodSelected(HistoryPeriodFilter.DAYS_30)
         advanceUntilIdle()
         assertEquals(2, viewModel.uiState.value.records.size)
