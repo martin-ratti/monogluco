@@ -4,6 +4,7 @@ import com.monogluco.app.domain.model.BolusCalculationResult
 import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.DoseRoundingMode
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealInputMode
 import com.monogluco.app.domain.model.MealPreset
@@ -359,5 +360,141 @@ class CalculateBolusUseCaseTest {
 
         assertEquals(4.0, result.suggestedUnits, 0.001)
         assertTrue(result.monkeyMessage.contains("cerquita de tu mínimo"))
+    }
+
+    @Test
+    fun `trend arrows default to advice-only mode without altering dose and warn on impending low`() {
+        GlucoseTrend.entries.forEach { trend ->
+            val result = useCase(
+                glucoseInput = "220",
+                selectedMeals = emptyList(),
+                glucoseTrend = trend,
+                params = defaultParams
+            ) as BolusCalculationResult.SuggestedDose
+
+            assertEquals(0.0, result.trendAdjustmentUnits, 0.001)
+            assertEquals(2.0, result.suggestedUnits, 0.001)
+            assertEquals(trend, result.glucoseTrend)
+        }
+
+        val impending = useCase(
+            glucoseInput = "95",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.FALLING_FAST,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(0.0, impending.suggestedUnits, 0.001)
+        assertTrue(impending.isImpendingHypoglycemia)
+        assertEquals(MonkeyMood.STACKING_WARNING, impending.mood)
+        assertTrue(impending.monkeyMessage.contains("bajando rápido"))
+    }
+
+    @Test
+    fun `enabled trend adjustment adds and subtracts units conservatively according to ISF`() {
+        val trendParams = defaultParams.copy(trendAdjustmentEnabled = true)
+
+        val risingFast = useCase(
+            glucoseInput = "220",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.RISING_FAST,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(1.29, risingFast.trendAdjustmentUnits, 0.01)
+        assertEquals(3.0, risingFast.suggestedUnits, 0.001)
+
+        val risingHalfPen = useCase(
+            glucoseInput = "220",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.RISING_FAST,
+            params = trendParams.copy(penStepUnits = PenStep.HALF_UNIT)
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(3.5, risingHalfPen.suggestedUnits, 0.001)
+
+        val risingDiagonal = useCase(
+            glucoseInput = "220",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.RISING,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(0.71, risingDiagonal.trendAdjustmentUnits, 0.01)
+
+        val fallingFast = useCase(
+            glucoseInput = "220",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.FALLING_FAST,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(-1.29, fallingFast.trendAdjustmentUnits, 0.01)
+        assertEquals(1.0, fallingFast.suggestedUnits, 0.001)
+
+        val stable = useCase(
+            glucoseInput = "120",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.STABLE,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(0.0, stable.trendAdjustmentUnits, 0.001)
+        assertEquals(0.0, stable.suggestedUnits, 0.001)
+    }
+
+    @Test
+    fun `upward trend adjustment is blocked when active insulin is present or in normal range without meal`() {
+        val trendParams = defaultParams.copy(trendAdjustmentEnabled = true)
+
+        val blockedByIob = useCase(
+            glucoseInput = "220",
+            selectedMeals = emptyList(),
+            activeInsulinUnits = 1.0,
+            glucoseTrend = GlucoseTrend.RISING_FAST,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(0.0, blockedByIob.trendAdjustmentUnits, 0.001)
+        assertTrue(blockedByIob.isTrendUpwardBlockedByIob)
+        assertTrue(blockedByIob.monkeyMessage.contains("insulina activa"))
+
+        val inRangeNoMeal = useCase(
+            glucoseInput = "115",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.RISING_FAST,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(0.0, inRangeNoMeal.trendAdjustmentUnits, 0.001)
+        assertEquals(0.0, inRangeNoMeal.suggestedUnits, 0.001)
+        assertEquals(MonkeyMood.CALM_SLIGHTLY_HIGH, inRangeNoMeal.mood)
+    }
+
+    @Test
+    fun `trend adjustment caps at 3 units for very low ISF and keeps hypoglycemia alert at 0 U`() {
+        val trendParams = defaultParams.copy(
+            trendAdjustmentEnabled = true,
+            sensitivityFactorMgDlPerUnit = 10
+        )
+
+        val capped = useCase(
+            glucoseInput = "200",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.RISING_FAST,
+            params = trendParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(3.0, capped.trendAdjustmentUnits, 0.001)
+
+        val hypoFalling = useCase(
+            glucoseInput = "68",
+            selectedMeals = listOf(SelectedMeal(pastasMeal)),
+            glucoseTrend = GlucoseTrend.FALLING_FAST,
+            params = trendParams
+        ) as BolusCalculationResult.HypoglycemiaAlert
+        assertEquals(GlucoseTrend.FALLING_FAST, hypoFalling.glucoseTrend)
+        assertTrue(hypoFalling.monkeyMessage.contains("sigue bajando"))
+
+        val hypoRising = useCase(
+            glucoseInput = "68",
+            selectedMeals = emptyList(),
+            glucoseTrend = GlucoseTrend.RISING,
+            params = trendParams
+        ) as BolusCalculationResult.HypoglycemiaAlert
+        assertEquals(GlucoseTrend.RISING, hypoRising.glucoseTrend)
+        assertTrue(hypoRising.monkeyMessage.contains("empezó a subir"))
     }
 }

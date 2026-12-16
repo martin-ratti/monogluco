@@ -193,4 +193,36 @@ class SettingsViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `saveParameters persists trendAdjustmentEnabled preference`() = runTest {
+        val repo = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repo, FakeReminderScheduler())
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.parameters.collect {}
+        }
+        advanceUntilIdle()
+
+        assertFalse(repo.state.value.trendAdjustmentEnabled)
+
+        viewModel.saveParameters(
+            normalRangeMin = 80,
+            normalRangeMax = 150,
+            targetGlucose = 150,
+            sensitivityFactor = 35,
+            carbRatio = 15,
+            maxSafeDose = 15.0,
+            penStep = PenStep.ONE_UNIT,
+            roundingMode = DoseRoundingMode.NEAREST,
+            activeInsulinEnabled = false,
+            activeInsulinHours = 4.0,
+            trendAdjustmentEnabled = true,
+            exerciseReductionPercent = 20
+        )
+        advanceUntilIdle()
+
+        assertTrue(repo.state.value.trendAdjustmentEnabled)
+        collectJob.cancel()
+    }
 }

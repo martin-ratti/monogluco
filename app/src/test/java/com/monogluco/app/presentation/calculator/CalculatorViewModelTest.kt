@@ -5,6 +5,7 @@ import com.monogluco.app.domain.model.CommonFoodsCatalog
 import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.repository.DoseHistoryRepository
@@ -338,6 +339,58 @@ class CalculatorViewModelTest {
         advanceUntilIdle()
         assertEquals(DayTimeSlot.MORNING, viewModel.uiState.value.activeTimeSlot)
         assertFalse(viewModel.uiState.value.isTimeSlotOverridden)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `selecting trend arrow persists on dose record, clears on reset and restores on undo`() = runTest {
+        val historyRepo = FakeDoseHistoryRepository()
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { 1_765_100_000_000L },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        advanceUntilIdle()
+
+        viewModel.onGlucoseChanged("220")
+        viewModel.onSelectTrend(GlucoseTrend.RISING_FAST)
+        advanceUntilIdle()
+        assertEquals(GlucoseTrend.RISING_FAST, viewModel.uiState.value.selectedTrend)
+
+        // Tocar la misma flecha la deselecciona
+        viewModel.onSelectTrend(GlucoseTrend.RISING_FAST)
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.selectedTrend)
+
+        viewModel.onSelectTrend(GlucoseTrend.FALLING)
+        advanceUntilIdle()
+        viewModel.onRegisterDose()
+        advanceUntilIdle()
+
+        val saved = historyRepo.records.value.single()
+        assertEquals(GlucoseTrend.FALLING, saved.glucoseTrend)
+        assertEquals(null, viewModel.uiState.value.selectedTrend)
+
+        viewModel.onUndoLastDose(saved.id)
+        advanceUntilIdle()
+        assertEquals(GlucoseTrend.FALLING, viewModel.uiState.value.selectedTrend)
+        assertEquals("220", viewModel.uiState.value.glucoseInput)
+
+        viewModel.onResetDraft()
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.selectedTrend)
 
         collectJob.cancel()
     }
