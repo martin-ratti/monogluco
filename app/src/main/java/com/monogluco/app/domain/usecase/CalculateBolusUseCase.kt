@@ -17,6 +17,7 @@ class CalculateBolusUseCase {
         selectedMeals: List<SelectedMeal>,
         manualExtraUnits: Double = 0.0,
         extraFoodLabel: String? = null,
+        extraFoodLabels: List<String> = emptyList(),
         isExercisePlanned: Boolean = false,
         activeInsulinUnits: Double = 0.0,
         inRangeStreak: Int = 0,
@@ -24,14 +25,17 @@ class CalculateBolusUseCase {
     ): BolusCalculationResult {
         val foodItems = buildList {
             selectedMeals.forEach { add(it.preset.name) }
-            val cleanExtra = extraFoodLabel?.trim().orEmpty()
-            if (cleanExtra.isNotEmpty() && manualExtraUnits > 0.01) {
-                add(cleanExtra)
-            } else if (manualExtraUnits > 0.01) {
-                add("el extra de comida")
+            if (manualExtraUnits > 0.01) {
+                val cleanLabels = extraFoodLabels.map { it.trim() }.filter { it.isNotEmpty() }
+                val cleanSingle = extraFoodLabel?.trim().orEmpty()
+                when {
+                    cleanLabels.isNotEmpty() -> addAll(cleanLabels)
+                    cleanSingle.isNotEmpty() -> add(cleanSingle)
+                    else -> add("el extra de comida")
+                }
             }
         }
-        val foodSummary = foodItems.joinToString(" y ")
+        val foodSummary = UnitsFormatter.joinSpanishList(foodItems)
 
         val trimmed = glucoseInput.trim()
         if (trimmed.isEmpty()) {
@@ -81,9 +85,10 @@ class CalculateBolusUseCase {
         )
 
         val safeIob = activeInsulinUnits.coerceAtLeast(0.0)
-        val preIobTotal = max(0.0, rawCorrectionUnits + rawMealUnits)
-        val appliedIobDeduction = round2(minOf(preIobTotal, safeIob))
-        val afterIob = max(0.0, preIobTotal - appliedIobDeduction)
+        // Sin modelo de Carbs on Board (COB), el IOB solo descuenta de la corrección, nunca de carbos nuevos
+        val appliedIobDeduction = round2(minOf(rawCorrectionUnits, safeIob))
+        val netCorrectionUnits = max(0.0, rawCorrectionUnits - appliedIobDeduction)
+        val afterIob = max(0.0, netCorrectionUnits + rawMealUnits)
 
         val exerciseDiscount = if (isExercisePlanned && params.exerciseReductionPercent > 0) {
             round2(afterIob * (params.exerciseReductionPercent.coerceIn(0, 80) / 100.0))
@@ -149,7 +154,7 @@ class CalculateBolusUseCase {
         val safeStep = if (step <= 0.0) 1.0 else step
         val scaled = value / safeStep
         val roundedScaled = when (mode) {
-            DoseRoundingMode.NEAREST -> round(scaled)
+            DoseRoundingMode.NEAREST -> floor(scaled + 0.5 + 1e-9)
             DoseRoundingMode.FLOOR -> floor(scaled + 1e-9)
         }
         return round2(max(0.0, roundedScaled * safeStep))
@@ -176,7 +181,12 @@ class CalculateBolusUseCase {
                 "Todavía tenés ${UnitsFormatter.format(safeIob)} U de insulina activa cubriendo esto, así que ahora son 0 unidades (no te pongas más)."
             }
 
-            // Caso 2: Da 0 U y está dentro de su rango normal
+            // Caso 2a: Da 0 U estando en rango, pero seleccionó comida/extra que redondeó a 0 U
+            suggestedUnits <= 0.0 && isWithinNormalRange && foodItems.isNotEmpty() && unroundedTotal > 0.05 -> {
+                "Estás bien en tu rango ($glucose mg/dL). Por comer $foodSummary serían ${UnitsFormatter.format(unroundedTotal)} U, que redondeado para tu lapicera da 0 unidades."
+            }
+
+            // Caso 2b: Da 0 U y está dentro de su rango normal (sin comidas)
             suggestedUnits <= 0.0 && isWithinNormalRange -> {
                 if (inRangeStreak >= 2) {
                     "¡Qué crack! Ya llevás ${inRangeStreak + 1} controles seguidos en tu rango ($glucose mg/dL). 0 unidades."
@@ -239,6 +249,9 @@ class CalculateBolusUseCase {
             }
             if (exerciseDiscount > 0.05 && suggestedUnits > 0.0) {
                 add("Incluye descuento por actividad física.")
+            }
+            if (isWithinNormalRange && suggestedUnits > 0.0 && foodItems.isNotEmpty() && glucose <= params.normalRangeMinMgDl + 10) {
+                add("Como estás cerquita de tu mínimo (${params.normalRangeMinMgDl} mg/dL), empezá a comer tranquila apenas te apliques.")
             }
             if (exceedsMaxSafeDose) {
                 add("¡Ojo! Supera tu tope habitual (${UnitsFormatter.format(params.maxSafeDoseUnits)} U), chequeá todo bien antes de aplicarla.")

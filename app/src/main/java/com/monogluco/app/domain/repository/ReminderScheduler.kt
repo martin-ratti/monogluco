@@ -4,4 +4,6 @@ interface ReminderScheduler {
     fun syncBasalDailyReminder(enabled: Boolean, hour: Int, minute: Int)
     fun schedulePostDoseReminder(delayMinutes: Int = 120)
     fun cancelPostDoseReminder()
+    fun scheduleHypoRecheckReminder(triggerAtEpochMillis: Long)
+    fun cancelHypoRecheckReminder()
 }

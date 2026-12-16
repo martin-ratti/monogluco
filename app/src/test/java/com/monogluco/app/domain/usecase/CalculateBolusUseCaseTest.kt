@@ -290,4 +290,74 @@ class CalculateBolusUseCaseTest {
         assertEquals(45, night.sensitivityFactorMgDlPerUnit)
         assertEquals(18, night.carbRatioGramsPerUnit)
     }
+
+    @Test
+    fun `active insulin offsets correction but never subtracts from new meal carbohydrates`() {
+        val result = useCase(
+            glucoseInput = "120",
+            selectedMeals = listOf(SelectedMeal(papasMeal, PortionSize.MEDIUM)),
+            activeInsulinUnits = 3.0,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(0.0, result.rawCorrectionUnits, 0.001)
+        assertEquals(2.0, result.rawMealUnits, 0.001)
+        assertEquals(0.0, result.activeInsulinSubtractedUnits, 0.001)
+        assertEquals(2.0, result.suggestedUnits, 0.001)
+        assertFalse(result.hasActiveInsulinWarning)
+    }
+
+    @Test
+    fun `nearest rounding uses symmetric half-up on 0_5, 1_5 and 2_5 boundaries`() {
+        val halfMeal = MealPreset("m1", "Colación", "🍎", MealInputMode.DIRECT_UNITS, insulinUnits = 0.5)
+        val oneHalfMeal = MealPreset("m2", "Desayuno", "🥐", MealInputMode.DIRECT_UNITS, insulinUnits = 1.5)
+        val twoHalfMeal = MealPreset("m3", "Mila", "🍽️", MealInputMode.DIRECT_UNITS, insulinUnits = 2.5)
+
+        val r05 = useCase("110", listOf(SelectedMeal(halfMeal)), params = defaultParams) as BolusCalculationResult.SuggestedDose
+        val r15 = useCase("110", listOf(SelectedMeal(oneHalfMeal)), params = defaultParams) as BolusCalculationResult.SuggestedDose
+        val r25 = useCase("110", listOf(SelectedMeal(twoHalfMeal)), params = defaultParams) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(1.0, r05.suggestedUnits, 0.001)
+        assertEquals(2.0, r15.suggestedUnits, 0.001)
+        assertEquals(3.0, r25.suggestedUnits, 0.001)
+    }
+
+    @Test
+    fun `small meal in normal range rounding to 0 U explains pen rounding and names meal`() {
+        val smallFruit = MealPreset("f1", "Fruta", "🍎", MealInputMode.CARBS_GRAMS, carbsGrams = 15)
+        val result = useCase(
+            glucoseInput = "110",
+            selectedMeals = listOf(SelectedMeal(smallFruit, PortionSize.SMALL)),
+            params = defaultParams.copy(roundingMode = DoseRoundingMode.FLOOR)
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(0.0, result.suggestedUnits, 0.001)
+        assertTrue(result.monkeyMessage.contains("Fruta"))
+        assertTrue(result.monkeyMessage.contains("redondeado para tu lapicera da 0 unidades"))
+    }
+
+    @Test
+    fun `three or more food items are formatted with Spanish comma and y conjunction`() {
+        val result = useCase(
+            glucoseInput = "120",
+            selectedMeals = listOf(SelectedMeal(pastasMeal), SelectedMeal(papasMeal)),
+            manualExtraUnits = 2.0,
+            extraFoodLabels = listOf("Helado"),
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertTrue(result.monkeyMessage.contains("Pastas, Papas y Helado"))
+    }
+
+    @Test
+    fun `glucose near normal range minimum with meal adds gentle pre-meal eating tip`() {
+        val result = useCase(
+            glucoseInput = "84",
+            selectedMeals = listOf(SelectedMeal(pastasMeal)),
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(4.0, result.suggestedUnits, 0.001)
+        assertTrue(result.monkeyMessage.contains("cerquita de tu mínimo"))
+    }
 }

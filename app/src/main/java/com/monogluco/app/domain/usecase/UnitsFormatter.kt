@@ -22,4 +22,31 @@ object UnitsFormatter {
     fun unitWord(units: Double): String {
         return if (abs(units - 1.0) < 0.005) "unidad" else "unidades"
     }
+
+    fun joinSpanishList(items: List<String>): String {
+        val clean = items.map { it.trim() }.filter { it.isNotEmpty() }
+        return when (clean.size) {
+            0 -> ""
+            1 -> clean[0]
+            2 -> "${clean[0]} y ${clean[1]}"
+            else -> "${clean.dropLast(1).joinToString(", ")} y ${clean.last()}"
+        }
+    }
+
+    fun sanitizeDecimalInput(raw: String, maxChars: Int = 5): String {
+        val builder = StringBuilder()
+        var hasSeparator = false
+        for (ch in raw) {
+            when {
+                ch.isDigit() -> builder.append(ch)
+                (ch == '.' || ch == ',') && !hasSeparator -> {
+                    if (builder.isEmpty()) builder.append('0')
+                    builder.append(ch)
+                    hasSeparator = true
+                }
+            }
+            if (builder.length >= maxChars) break
+        }
+        return builder.toString()
+    }
 }

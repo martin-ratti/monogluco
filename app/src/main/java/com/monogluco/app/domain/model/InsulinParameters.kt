@@ -75,3 +75,43 @@ data class InsulinParameters(
         }
     }
 }
+
+object InsulinParameterValidator {
+
+    const val MIN_NORMAL_LOW = 50
+    const val MIN_NORMAL_HIGH = 140
+    const val MAX_NORMAL_LOW = 80
+    const val MAX_NORMAL_HIGH = 260
+    const val MIN_RANGE_GAP = 10
+    const val MIN_ISF = 5
+    const val MAX_ISF = 200
+    const val MIN_CARB_RATIO = 1
+    const val MAX_CARB_RATIO = 60
+
+    fun validateCore(
+        minNormal: Int?,
+        maxNormal: Int?,
+        target: Int?,
+        isf: Int?,
+        carbRatio: Int?
+    ): String? = when {
+        minNormal == null || maxNormal == null || target == null || isf == null || carbRatio == null ->
+            "Completá todos los campos numéricos."
+        minNormal !in MIN_NORMAL_LOW..MIN_NORMAL_HIGH ->
+            "El mínimo normal debe estar entre $MIN_NORMAL_LOW y $MIN_NORMAL_HIGH mg/dL."
+        maxNormal !in MAX_NORMAL_LOW..MAX_NORMAL_HIGH ->
+            "El máximo normal debe estar entre $MAX_NORMAL_LOW y $MAX_NORMAL_HIGH mg/dL."
+        maxNormal < minNormal + MIN_RANGE_GAP ->
+            "El máximo del rango normal debe superar al mínimo por al menos $MIN_RANGE_GAP mg/dL."
+        target !in minNormal..maxNormal ->
+            "La glucemia objetivo debe estar dentro de tu rango normal ($minNormal–$maxNormal mg/dL)."
+        isf !in MIN_ISF..MAX_ISF ->
+            "Cuánto baja 1 U debe estar entre $MIN_ISF y $MAX_ISF mg/dL."
+        carbRatio !in MIN_CARB_RATIO..MAX_CARB_RATIO ->
+            "El ratio de carbohidratos debe estar entre $MIN_CARB_RATIO y $MAX_CARB_RATIO g."
+        else -> null
+    }
+
+    fun sanitizeTarget(target: Int, safeMin: Int, safeMax: Int): Int =
+        target.coerceIn(safeMin, safeMax)
+}
