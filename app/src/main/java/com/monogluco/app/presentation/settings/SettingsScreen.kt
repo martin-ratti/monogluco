@@ -8,11 +8,18 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,15 +32,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -41,6 +52,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -72,6 +84,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -109,6 +122,12 @@ fun SettingsScreen(
     var resetKey by rememberSaveable { mutableIntStateOf(0) }
     var showTimePickerDialog by rememberSaveable { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var patientNameText by rememberSaveable(params.patientName) { mutableStateOf(params.patientName) }
+    var expandedTimeSlots by rememberSaveable { mutableStateOf(false) }
+    var expandedReminders by rememberSaveable { mutableStateOf(false) }
+    var expandedPen by rememberSaveable { mutableStateOf(false) }
+    var expandedSafety by rememberSaveable { mutableStateOf(false) }
+    var expandedBackup by rememberSaveable { mutableStateOf(false) }
 
     val paramsSignature = remember(params, resetKey) { "${params.hashCode()}_$resetKey" }
 
@@ -271,7 +290,76 @@ fun SettingsScreen(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            AnimatedVisibility(
+                visible = isEditUnlocked,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (validationError != null) {
+                            Text(
+                                text = validationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.saveParameters(
+                                    normalRangeMin = parsedMin ?: params.normalRangeMinMgDl,
+                                    normalRangeMax = parsedMax ?: params.normalRangeMaxMgDl,
+                                    targetGlucose = targetText.toIntOrNull() ?: params.targetGlucoseMgDl,
+                                    sensitivityFactor = isfText.toIntOrNull() ?: params.sensitivityFactorMgDlPerUnit,
+                                    carbRatio = carbRatioText.toIntOrNull() ?: params.carbRatioGramsPerUnit,
+                                    maxSafeDose = maxDoseText.replace(',', '.').toDoubleOrNull() ?: params.maxSafeDoseUnits,
+                                    penStep = selectedPenStep,
+                                    roundingMode = selectedRounding,
+                                    activeInsulinEnabled = activeInsulinEnabled,
+                                    activeInsulinHours = activeHoursText.replace(',', '.').toDoubleOrNull()
+                                        ?: params.activeInsulinDurationHours,
+                                    trendAdjustmentEnabled = trendAdjustmentEnabled,
+                                    exerciseReductionPercent = exercisePctText.toIntOrNull()
+                                        ?: params.exerciseReductionPercent,
+                                    useTimeSlotParameters = useTimeSlots,
+                                    morningIsf = morningIsfText.toIntOrNull() ?: params.morningIsf,
+                                    morningCarbRatio = morningCarbText.toIntOrNull() ?: params.morningCarbRatio,
+                                    afternoonIsf = afternoonIsfText.toIntOrNull() ?: params.afternoonIsf,
+                                    afternoonCarbRatio = afternoonCarbText.toIntOrNull() ?: params.afternoonCarbRatio,
+                                    nightIsf = nightIsfText.toIntOrNull() ?: params.nightIsf,
+                                    nightCarbRatio = nightCarbText.toIntOrNull() ?: params.nightCarbRatio,
+                                    basalReminderEnabled = basalReminderEnabled,
+                                    basalReminderHour = basalHour,
+                                    basalReminderMinute = basalMinute,
+                                    postMealReminderEnabled = postMealReminderEnabled
+                                )
+                                isEditUnlocked = false
+                            },
+                            enabled = validationError == null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = "Guardar parámetros",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+                }
+            }
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -322,6 +410,60 @@ fun SettingsScreen(
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
+                        }
+                    }
+                }
+            }
+
+            // Nombre opcional para encabezado de reportes PDF — accesible sin candado
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Nombre en el reporte PDF", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = "Opcional: aparece en el encabezado cuando exportás el PDF para el diabetólogo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = patientNameText,
+                            onValueChange = { patientNameText = it.take(60) },
+                            placeholder = { Text("Ej: Sofía Gómez") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = { viewModel.setPatientName(patientNameText) }
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            onClick = { viewModel.setPatientName(patientNameText) },
+                            enabled = patientNameText.trim() != params.patientName,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Guardar")
                         }
                     }
                 }
@@ -502,25 +644,31 @@ fun SettingsScreen(
             }
 
             // Parámetros por franja horaria opcionales (Mañana / Tarde / Noche)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            val timeSlotsSummary = if (useTimeSlots) {
+                "Activo · Mañana/Tarde/Noche diferenciados"
+            } else {
+                "Desactivado · Mismo esquema todo el día"
+            }
+            CollapsibleSettingsCard(
+                title = "Valores según la hora del día",
+                summary = timeSlotsSummary,
+                expanded = expandedTimeSlots,
+                onToggle = { expandedTimeSlots = !expandedTimeSlots }
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Valores según la hora del día", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Opcional: activalo si tu esquema cambia entre mañana, tarde y noche",
+                                text = "Usar esquema por franja horaria",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Activá esto si tu esquema cambia entre mañana, tarde y noche",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -568,26 +716,20 @@ fun SettingsScreen(
             }
 
             // Recordatorios locales en el celular
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            val remindersSummary = buildList {
+                if (basalReminderEnabled) {
+                    add("Basal ${basalHour.toString().padStart(2, '0')}:${basalMinute.toString().padStart(2, '0')} hs")
+                }
+                if (postMealReminderEnabled) add("Control 2 hs")
+            }.joinToString(" · ").ifEmpty { "Sin avisos activos" }
+            CollapsibleSettingsCard(
+                title = "Recordatorios en el celular",
+                summary = remindersSummary,
+                expanded = expandedReminders,
+                onToggle = { expandedReminders = !expandedReminders },
+                leadingIcon = Icons.Default.NotificationsActive
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Recordatorios en el celular", style = MaterialTheme.typography.titleMedium)
-                    }
-
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if ((basalReminderEnabled || postMealReminderEnabled) && !hasNotificationPermission) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -735,26 +877,24 @@ fun SettingsScreen(
             }
 
             // Lapicera y redondeo
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            CollapsibleSettingsCard(
+                title = "Lapicera y redondeo",
+                summary = "${selectedPenStep.label} · ${selectedRounding.label}",
+                expanded = expandedPen,
+                onToggle = { expandedPen = !expandedPen }
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Lapicera y redondeo", style = MaterialTheme.typography.titleMedium)
-
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Paso de tu lapicera:", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         PenStep.entries.forEach { step ->
                             FilterChip(
                                 selected = selectedPenStep == step,
                                 onClick = { if (isEditUnlocked) selectedPenStep = step },
                                 enabled = isEditUnlocked,
-                                label = { Text(step.label) },
+                                label = { Text(step.label, maxLines = 1) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -764,13 +904,16 @@ fun SettingsScreen(
                     }
 
                     Text("Modo de redondeo:", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         DoseRoundingMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = selectedRounding == mode,
                                 onClick = { if (isEditUnlocked) selectedRounding = mode },
                                 enabled = isEditUnlocked,
-                                label = { Text(mode.label) },
+                                label = { Text(mode.label, maxLines = 1) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -781,19 +924,19 @@ fun SettingsScreen(
                 }
             }
 
-            // Límites de seguridad y actividad
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            // Límites de seguridad, IOB, flechas y actividad
+            val safetySummary = buildString {
+                append("Tope ${maxDoseText.ifBlank { "15" }} U")
+                append(if (activeInsulinEnabled) " · IOB activa" else " · Sin IOB")
+                append(if (trendAdjustmentEnabled) " · Flecha ajusta" else " · Flecha consejo")
+            }
+            CollapsibleSettingsCard(
+                title = "Seguridad, flechas y actividad",
+                summary = safetySummary,
+                expanded = expandedSafety,
+                onToggle = { expandedSafety = !expandedSafety }
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Seguridad y actividad", style = MaterialTheme.typography.titleMedium)
-
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = maxDoseText,
                         onValueChange = { maxDoseText = UnitsFormatter.sanitizeDecimalInput(it) },
@@ -887,69 +1030,14 @@ fun SettingsScreen(
                 }
             }
 
-            if (isEditUnlocked && validationError != null) {
-                Text(
-                    text = validationError,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            Button(
-                onClick = {
-                    viewModel.saveParameters(
-                        normalRangeMin = parsedMin ?: params.normalRangeMinMgDl,
-                        normalRangeMax = parsedMax ?: params.normalRangeMaxMgDl,
-                        targetGlucose = targetText.toIntOrNull() ?: params.targetGlucoseMgDl,
-                        sensitivityFactor = isfText.toIntOrNull() ?: params.sensitivityFactorMgDlPerUnit,
-                        carbRatio = carbRatioText.toIntOrNull() ?: params.carbRatioGramsPerUnit,
-                        maxSafeDose = maxDoseText.replace(',', '.').toDoubleOrNull() ?: params.maxSafeDoseUnits,
-                        penStep = selectedPenStep,
-                        roundingMode = selectedRounding,
-                        activeInsulinEnabled = activeInsulinEnabled,
-                        activeInsulinHours = activeHoursText.replace(',', '.').toDoubleOrNull()
-                            ?: params.activeInsulinDurationHours,
-                        trendAdjustmentEnabled = trendAdjustmentEnabled,
-                        exerciseReductionPercent = exercisePctText.toIntOrNull()
-                            ?: params.exerciseReductionPercent,
-                        useTimeSlotParameters = useTimeSlots,
-                        morningIsf = morningIsfText.toIntOrNull() ?: params.morningIsf,
-                        morningCarbRatio = morningCarbText.toIntOrNull() ?: params.morningCarbRatio,
-                        afternoonIsf = afternoonIsfText.toIntOrNull() ?: params.afternoonIsf,
-                        afternoonCarbRatio = afternoonCarbText.toIntOrNull() ?: params.afternoonCarbRatio,
-                        nightIsf = nightIsfText.toIntOrNull() ?: params.nightIsf,
-                        nightCarbRatio = nightCarbText.toIntOrNull() ?: params.nightCarbRatio,
-                        basalReminderEnabled = basalReminderEnabled,
-                        basalReminderHour = basalHour,
-                        basalReminderMinute = basalMinute,
-                        postMealReminderEnabled = postMealReminderEnabled
-                    )
-                    isEditUnlocked = false
-                },
-                enabled = isEditUnlocked && validationError == null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(
-                    text = "Guardar parámetros",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-
             // Copia de seguridad local (.json)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            CollapsibleSettingsCard(
+                title = "Copia de seguridad local",
+                summary = "Exportar o restaurar archivo .json",
+                expanded = expandedBackup,
+                onToggle = { expandedBackup = !expandedBackup }
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Copia de seguridad local", style = MaterialTheme.typography.titleMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Guardá o restaurá un archivo .json con tus ajustes, comidas frecuentes e historial completo por si cambiás de celular.",
                         style = MaterialTheme.typography.bodySmall,
@@ -1057,6 +1145,81 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CollapsibleSettingsCard(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = onToggle,
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (leadingIcon != null) {
+                            Icon(
+                                imageVector = leadingIcon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = title, style = MaterialTheme.typography.titleMedium)
+                            if (!expanded) {
+                                Text(
+                                    text = summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Contraer" else "Expandir",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                    content()
+                }
+            }
+        }
     }
 }
 

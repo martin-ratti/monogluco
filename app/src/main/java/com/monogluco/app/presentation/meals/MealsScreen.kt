@@ -34,17 +34,21 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,29 +82,41 @@ fun MealsScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showCreateDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Agregar comida") }
-            )
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = "Mis comidas frecuentes",
-                    style = MaterialTheme.typography.headlineSmall
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Mis comidas frecuentes",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { showCreateDialog = true },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Agregar", maxLines = 1)
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Configurá tus platos de siempre y sus referencias de porción Chica, Mediana y Grande para elegir en 1 toque.",
@@ -180,9 +196,9 @@ fun MealsScreen(
                                 )
                                 val detail = when (meal.inputMode) {
                                     MealInputMode.DIRECT_UNITS ->
-                                        "Mediana: +${UnitsFormatter.format(effective)} U (fijo)"
+                                        "Mediana: +${UnitsFormatter.formatCompact(effective)} U (fijo)"
                                     MealInputMode.CARBS_GRAMS ->
-                                        "${meal.carbsGrams} g carbos ≈ +${UnitsFormatter.format(effective)} U (1:${state.parameters.carbRatioGramsPerUnit})"
+                                        "${meal.carbsGrams} g carbos ≈ +${UnitsFormatter.formatCompact(effective)} U (1:${state.parameters.carbRatioGramsPerUnit})"
                                 }
                                 Text(
                                     text = detail,
@@ -207,18 +223,20 @@ fun MealsScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "Chica: ${meal.exampleFor(PortionSize.SMALL)} · Mediana: ${meal.exampleFor(PortionSize.MEDIUM)} · Grande: ${meal.exampleFor(PortionSize.LARGE)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                PortionExampleLine("Chica", meal.exampleFor(PortionSize.SMALL))
+                                PortionExampleLine("Mediana", meal.exampleFor(PortionSize.MEDIUM))
+                                PortionExampleLine("Grande", meal.exampleFor(PortionSize.LARGE))
+                            }
                         }
                     }
                 }
@@ -227,7 +245,7 @@ fun MealsScreen(
     }
 
     if (showCreateDialog || editingMeal != null) {
-        MealEditorDialog(
+        MealEditorSheet(
             initialMeal = editingMeal,
             carbRatio = state.parameters.carbRatioGramsPerUnit,
             onDismiss = {
@@ -278,9 +296,39 @@ fun MealsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MealEditorDialog(
+private fun PortionExampleLine(label: String, example: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+        }
+        Text(
+            text = example,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun MealEditorSheet(
     initialMeal: MealPreset?,
     carbRatio: Int,
     onDismiss: () -> Unit,
@@ -319,15 +367,26 @@ private fun MealEditorDialog(
     }
 
     val isAmountValid = previewUnits > 0.0
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(if (initialMeal == null) "Nueva comida frecuente" else "Editar comida")
-        },
-        text = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = if (initialMeal == null) "Nueva comida frecuente" else "Editar comida",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Elegí un ícono:", style = MaterialTheme.typography.labelLarge)
@@ -353,6 +412,7 @@ private fun MealEditorDialog(
                     label = { Text("Nombre del plato") },
                     placeholder = { Text("Ej: Ñoquis con tuco") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -381,6 +441,7 @@ private fun MealEditorDialog(
                         label = { Text("Unidades de una porción mediana") },
                         suffix = { Text("U") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal,
                             imeAction = ImeAction.Next
@@ -394,6 +455,7 @@ private fun MealEditorDialog(
                         label = { Text("Gramos de carbos (porción mediana)") },
                         suffix = { Text("g") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
                             imeAction = ImeAction.Next
@@ -401,7 +463,7 @@ private fun MealEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Con tu ratio actual (1 U cada $carbRatio g) equivale a +${UnitsFormatter.format(previewUnits)} U",
+                        text = "Con tu ratio actual (1 U cada $carbRatio g) equivale a +${UnitsFormatter.formatCompact(previewUnits)} U",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -426,6 +488,7 @@ private fun MealEditorDialog(
                     label = { Text("Qué sería Chica") },
                     placeholder = { Text(initialMeal?.exampleFor(PortionSize.SMALL) ?: PortionSize.SMALL.defaultExample) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -434,6 +497,7 @@ private fun MealEditorDialog(
                     label = { Text("Qué sería Mediana") },
                     placeholder = { Text(initialMeal?.exampleFor(PortionSize.MEDIUM) ?: PortionSize.MEDIUM.defaultExample) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -442,35 +506,48 @@ private fun MealEditorDialog(
                     label = { Text("Qué sería Grande") },
                     placeholder = { Text(initialMeal?.exampleFor(PortionSize.LARGE) ?: PortionSize.LARGE.defaultExample) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(8.dp))
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val parsedUnits = unitsText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                    val parsedCarbs = carbsText.toIntOrNull() ?: 0
-                    onSave(
-                        name,
-                        emoji,
-                        inputMode,
-                        parsedUnits,
-                        parsedCarbs,
-                        smallExample,
-                        mediumExample,
-                        largeExample
-                    )
-                },
-                enabled = name.isNotBlank() && isAmountValid
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Guardar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Cancelar")
+                }
+                Button(
+                    onClick = {
+                        val parsedUnits = unitsText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        val parsedCarbs = carbsText.toIntOrNull() ?: 0
+                        onSave(
+                            name,
+                            emoji,
+                            inputMode,
+                            parsedUnits,
+                            parsedCarbs,
+                            smallExample,
+                            mediumExample,
+                            largeExample
+                        )
+                    },
+                    enabled = name.isNotBlank() && isAmountValid,
+                    modifier = Modifier.weight(1.3f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Guardar")
+                }
             }
         }
-    )
+    }
 }

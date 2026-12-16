@@ -59,6 +59,19 @@ class SettingsViewModel(
         }
     }
 
+    fun setPatientName(name: String) {
+        viewModelScope.launch {
+            val current = loadedParameters.value ?: settingsRepository.observeParameters().first()
+            val cleaned = name.trim().take(60)
+            if (current.patientName == cleaned) return@launch
+            settingsRepository.updateParameters(current.copy(patientName = cleaned))
+            _messages.emit(
+                if (cleaned.isNotEmpty()) "Nombre guardado para los reportes PDF"
+                else "Nombre eliminado del reporte PDF"
+            )
+        }
+    }
+
     fun completeOnboarding(
         normalRangeMin: Int,
         normalRangeMax: Int,
