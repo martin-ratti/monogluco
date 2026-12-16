@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,6 +39,7 @@ import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
+import com.monogluco.app.presentation.components.MonkeyMiniAvatar
 
 @Composable
 fun OnboardingScreen(
@@ -80,7 +82,60 @@ fun OnboardingScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 6.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (validationError != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = validationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (validationError == null &&
+                                minNormal != null &&
+                                maxNormal != null &&
+                                target != null &&
+                                isf != null &&
+                                carbRatio != null
+                            ) {
+                                onComplete(minNormal, maxNormal, target, isf, carbRatio, selectedPenStep)
+                            }
+                        },
+                        enabled = validationError == null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = "Guardar y empezar",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                }
+            }
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -90,11 +145,17 @@ fun OnboardingScreen(
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "🐵 Bienvenida a MonoGluco",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MonkeyMiniAvatar(size = 34.dp)
+                Text(
+                    text = "Bienvenida a MonoGluco",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
             MonkeyAvatarCard(
                 mood = MonkeyMood.IDLE,
@@ -227,46 +288,6 @@ fun OnboardingScreen(
                         }
                     }
                 }
-            }
-
-            if (validationError != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = validationError,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            Button(
-                onClick = {
-                    if (validationError == null &&
-                        minNormal != null &&
-                        maxNormal != null &&
-                        target != null &&
-                        isf != null &&
-                        carbRatio != null
-                    ) {
-                        onComplete(minNormal, maxNormal, target, isf, carbRatio, selectedPenStep)
-                    }
-                },
-                enabled = validationError == null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(
-                    text = "Guardar y empezar",
-                    style = MaterialTheme.typography.titleMedium
-                )
             }
 
             Text(

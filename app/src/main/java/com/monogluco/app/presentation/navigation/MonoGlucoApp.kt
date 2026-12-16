@@ -47,6 +47,7 @@ import com.monogluco.app.di.AppContainer
 import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.presentation.calculator.CalculatorScreen
 import com.monogluco.app.presentation.calculator.CalculatorViewModel
+import com.monogluco.app.presentation.components.MonkeyMiniAvatar
 import com.monogluco.app.presentation.history.HistoryScreen
 import com.monogluco.app.presentation.history.HistoryViewModel
 import com.monogluco.app.presentation.meals.MealsScreen
@@ -169,12 +170,13 @@ private fun MonoGlucoMainScaffold(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            MonkeyMiniAvatar(size = 24.dp)
                             Text(
-                                text = "🐵 MonoGluco",
+                                text = "MonoGluco",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
