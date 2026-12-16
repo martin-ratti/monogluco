@@ -1,11 +1,17 @@
 # 📋 MonoGluco — Estado de Avance (Qué se hizo y qué falta)
 
-**Versión actual:** `v0.3.0` (Pulido de producción: modo oscuro, teclado, notas de dosis, validaciones)  
-**Última actualización:** 07/12/2026
+**Versión actual:** `v0.4.0` (Auditoría integral, SQLite, Regla de 15 min, Patrones/Gráfico y Mini-Widget)  
+**Última actualización:** 15/12/2026
 
 ---
 
-## ✅ Qué ya está hecho (`v0.1.0` → `v0.3.0`)
+## ✅ Qué ya está hecho (`v0.1.0` → `v0.4.0`)
+
+### 0. Novedades de la versión `v0.4.0`
+- [x] **Seguridad clínica reforzada:** IOB descuenta únicamente de la corrección (nunca de carbohidratos nuevos), redondeo simétrico `.5` hacia arriba, validación unificada de `objetivo` dentro del rango normal, confirmación de dosis alta también desde el diálogo de ajustes/notas, paso respetado según lapicera (`1 U` / `0.5 U`) y consejo preventivo en rango normal-bajo con comida.
+- [x] **Asistente "Regla de los 15 minutos" en Hipoglucemia:** Registro de bajas (`0 U`) en el historial, tarjetas visuales de 15 g de rescate, cuenta regresiva en vivo en pantalla y notificación prioritaria a los 15 minutos.
+- [x] **Historial en SQLite + Gráfico y Patrones por Momento del Día:** Migración automática desde DataStore JSON sin tope de 500 registros, gráfico liviano en `Canvas` con banda de rango normal, promedios por Madrugada/Mañana/Tarde/Noche (también en PDF), edición de controles, acción `"Deshacer"` al guardar/borrar y exportación CSV con BOM UTF-8 y protección anti-CSV Injection.
+- [x] **Recordatorios resilientes y Mini-Widget de escritorio:** Reprogramación automática tras reinicio/cambio de hora (`BOOT_COMPLETED`), ícono monocromático real para notificaciones y launcher, selector `TimePicker` con hora y minutos, botón rápido **"✓ Ya me la puse"** desde la notificación, banner de permiso denegado, copia de seguridad local `.json` y widget rosa Claro/Oscuro en pantalla de inicio.
 
 ### 1. Identidad Visual, Avatar Masculino y UX
 - [x] Proyecto Android nativo en **Kotlin 2.2.10 + Jetpack Compose (Material 3) + AGP 9.4.1 + Gradle 9.6.0** con **Clean Architecture** (`domain` Kotlin puro, `data`, `presentation`, `di`).

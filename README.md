@@ -4,16 +4,16 @@ Aplicación Android personal en **Kotlin + Jetpack Compose** diseñada para faci
 
 ---
 
-## ✨ Qué incluye esta versión (`v0.3.0`)
+## ✨ Qué incluye esta versión (`v0.4.0`)
 
-- **Configuración inicial (primer abrir) y Ajustes completos:** Rango de glucosa normal con mínimo y máximo (`80–150 mg/dL`), objetivo (`150 mg/dL`), sensibilidad (`1 U = 35 mg/dL`), ratio de carbohidratos (`1 U = 15 g`), paso de lapicera (`1 U` / `0.5 U`) y opción de **parámetros distintos por franja horaria (Mañana / Tarde / Noche)**.
+- **Configuración inicial (primer abrir) y Ajustes completos:** Rango de glucosa normal con mínimo y máximo (`80–150 mg/dL`), objetivo validado dentro del rango (`150 mg/dL`), sensibilidad (`1 U = 35 mg/dL`), ratio de carbohidratos (`1 U = 15 g`), paso de lapicera (`1 U` / `0.5 U`), **parámetros por franja horaria (Mañana / Tarde / Noche)** y **copia de seguridad local exportable/importable (.json)**.
 - **Calculadora guiada paso a paso:**
   - Grilla visual de comidas frecuentes con porciones **Chica / Mediana / Grande** y **mini-ejemplos cotidianos** por plato.
   - Desplegable claro para sumar acompañamientos/postres + **buscador offline de 24 comidas fuera de casa** (empanadas, arroz, helado, alfajor, sándwich, etc.) con selector de cantidad.
-  - Switch de **actividad física**, check diario de **insulina lenta (basal)** e **insulina activa (IOB)**.
-- **Protecciones de seguridad:** Alerta de hipoglucemia (`0 U`) debajo del mínimo normal, freno anti-error de tipeo (`< 20` o `> 600 mg/dL`), aviso de tope máximo seguro, candado en Ajustes y confirmación antes de borrar.
-- **Historial, estadísticas y reporte médico:** Filtros `7 días / 30 días / Todo`, porcentaje en rango, promedio de glucemia, racha en rango y exportación en 1 toque a **PDF médico** y **CSV**.
-- **Recordatorios locales en el celular:** Aviso diario configurable de insulina lenta (solo si aún no la marcó) y aviso opcional a las **2 horas post-aplicación**.
+  - Switch de **actividad física**, check diario de **insulina lenta (basal)**, **deshacer en 1 toque** tras registrar, e **insulina activa (IOB)** segura (solo sobre corrección).
+- **Protecciones de seguridad y Regla de los 15 minutos:** Alerta de hipoglucemia (`0 U`) con ejemplos visuales de **15 g de rescate**, registro de bajas en el historial y **temporizador + alarma a los 15 minutos** para re-controlarse; freno anti-error de tipeo (`< 20` o `> 600 mg/dL`), confirmación obligatoria de dosis alta, candado en Ajustes y confirmación antes de borrar.
+- **Historial en SQLite, gráfico, patrones y reporte médico:** Sin límite de 500 registros, filtros `7 días / 30 días / Todo`, **gráfico liviano de evolución**, **patrones por momento del día (Madrugada / Mañana / Tarde / Noche)**, edición de controles, deshacer borrado y exportación en 1 toque a **PDF médico** y **CSV** compatible con Excel.
+- **Recordatorios locales resilientes y Mini-Widget:** Aviso diario configurable con **hora y minutos** para insulina lenta (con botón **"✓ Ya me la puse"** desde la notificación y reprogramación automática tras reiniciar el celular), aviso opcional a las **2 horas post-aplicación**, aviso a los **15 minutos tras hipoglucemia** y **widget rosa en pantalla de inicio** (Claro/Oscuro).
 - **Avatar masculino del monito:** 7 expresiones congruentes con el cálculo y los mensajes (preparado para incorporar audios pregrabados con tu voz real en la próxima iteración).
 
 ---
