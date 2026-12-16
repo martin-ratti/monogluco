@@ -128,6 +128,7 @@ class SqliteDoseHistoryDataSource(
             val idxApplied = cursor.getColumnIndexOrThrow(COL_APPLIED_UNITS)
             val idxExercise = cursor.getColumnIndexOrThrow(COL_EXERCISE)
             val idxNote = cursor.getColumnIndexOrThrow(COL_NOTE)
+            val idxTrend = cursor.getColumnIndexOrThrow(COL_GLUCOSE_TREND)
 
             while (cursor.moveToNext()) {
                 result.add(
@@ -140,7 +141,8 @@ class SqliteDoseHistoryDataSource(
                         mealUnits = cursor.getDouble(idxMealU),
                         appliedUnits = cursor.getDouble(idxApplied),
                         hadExerciseAdjustment = cursor.getInt(idxExercise) != 0,
-                        note = cursor.getString(idxNote)
+                        note = cursor.getString(idxNote),
+                        glucoseTrend = if (cursor.isNull(idxTrend)) null else cursor.getString(idxTrend)
                     )
                 )
             }
@@ -158,6 +160,11 @@ class SqliteDoseHistoryDataSource(
         put(COL_APPLIED_UNITS, appliedUnits)
         put(COL_EXERCISE, if (hadExerciseAdjustment) 1 else 0)
         put(COL_NOTE, note)
+        if (glucoseTrend != null) {
+            put(COL_GLUCOSE_TREND, glucoseTrend)
+        } else {
+            putNull(COL_GLUCOSE_TREND)
+        }
     }
 
     private fun bumpVersion() {
@@ -186,7 +193,8 @@ class SqliteDoseHistoryDataSource(
                     $COL_MEAL_UNITS REAL NOT NULL,
                     $COL_APPLIED_UNITS REAL NOT NULL,
                     $COL_EXERCISE INTEGER NOT NULL DEFAULT 0,
-                    $COL_NOTE TEXT NOT NULL DEFAULT ''
+                    $COL_NOTE TEXT NOT NULL DEFAULT '',
+                    $COL_GLUCOSE_TREND TEXT DEFAULT NULL
                 )
                 """.trimIndent()
             )
@@ -195,12 +203,16 @@ class SqliteDoseHistoryDataSource(
             )
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN $COL_GLUCOSE_TREND TEXT DEFAULT NULL")
+            }
+        }
     }
 
     private companion object {
         const val DATABASE_NAME = "monogluco_history.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         const val TABLE_NAME = "dose_records"
         const val INDEX_TIMESTAMP = "idx_dose_records_timestamp"
 
@@ -213,6 +225,7 @@ class SqliteDoseHistoryDataSource(
         const val COL_APPLIED_UNITS = "applied_units"
         const val COL_EXERCISE = "had_exercise_adjustment"
         const val COL_NOTE = "note"
+        const val COL_GLUCOSE_TREND = "glucose_trend"
 
         val ALL_COLUMNS = arrayOf(
             COL_ID,
@@ -223,7 +236,8 @@ class SqliteDoseHistoryDataSource(
             COL_MEAL_UNITS,
             COL_APPLIED_UNITS,
             COL_EXERCISE,
-            COL_NOTE
+            COL_NOTE,
+            COL_GLUCOSE_TREND
         )
     }
 }

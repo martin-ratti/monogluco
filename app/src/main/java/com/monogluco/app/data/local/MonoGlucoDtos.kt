@@ -3,6 +3,7 @@ package com.monogluco.app.data.local
 import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.DoseRoundingMode
+import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealInputMode
 import com.monogluco.app.domain.model.MealPreset
@@ -21,6 +22,7 @@ data class InsulinParametersDto(
     val roundingMode: String = DoseRoundingMode.NEAREST.name,
     val activeInsulinEnabled: Boolean = false,
     val activeInsulinDurationHours: Double = 4.0,
+    val trendAdjustmentEnabled: Boolean = false,
     val exerciseReductionPercent: Int = 20,
     val isVoiceMuted: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,
@@ -61,7 +63,8 @@ data class DoseRecordDto(
     val mealUnits: Double,
     val appliedUnits: Double,
     val hadExerciseAdjustment: Boolean = false,
-    val note: String = ""
+    val note: String = "",
+    val glucoseTrend: String? = null
 )
 
 @Serializable
@@ -85,6 +88,7 @@ fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
     roundingMode = runCatching { DoseRoundingMode.valueOf(roundingMode) }.getOrDefault(DoseRoundingMode.NEAREST),
     activeInsulinEnabled = activeInsulinEnabled,
     activeInsulinDurationHours = activeInsulinDurationHours,
+    trendAdjustmentEnabled = trendAdjustmentEnabled,
     exerciseReductionPercent = exerciseReductionPercent,
     isVoiceMuted = isVoiceMuted,
     hasCompletedOnboarding = hasCompletedOnboarding,
@@ -113,6 +117,7 @@ fun InsulinParameters.toDto(): InsulinParametersDto = InsulinParametersDto(
     roundingMode = roundingMode.name,
     activeInsulinEnabled = activeInsulinEnabled,
     activeInsulinDurationHours = activeInsulinDurationHours,
+    trendAdjustmentEnabled = trendAdjustmentEnabled,
     exerciseReductionPercent = exerciseReductionPercent,
     isVoiceMuted = isVoiceMuted,
     hasCompletedOnboarding = hasCompletedOnboarding,
@@ -163,7 +168,8 @@ fun DoseRecordDto.toDomain(): DoseRecord = DoseRecord(
     mealUnits = mealUnits,
     appliedUnits = appliedUnits,
     hadExerciseAdjustment = hadExerciseAdjustment,
-    note = note
+    note = note,
+    glucoseTrend = GlucoseTrend.fromNameOrNull(glucoseTrend)
 )
 
 fun DoseRecord.toDto(): DoseRecordDto = DoseRecordDto(
@@ -175,5 +181,6 @@ fun DoseRecord.toDto(): DoseRecordDto = DoseRecordDto(
     mealUnits = mealUnits,
     appliedUnits = appliedUnits,
     hadExerciseAdjustment = hadExerciseAdjustment,
-    note = note
+    note = note,
+    glucoseTrend = glucoseTrend?.name
 )
