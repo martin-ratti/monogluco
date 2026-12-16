@@ -3,6 +3,7 @@ package com.monogluco.app.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -75,37 +76,52 @@ class MonoGlucoDataStore(
             val current = if (raw == null) {
                 defaultMealDtos
             } else {
-                runCatching { json.decodeFromString<List<MealPresetDto>>(raw) }
-                    .getOrDefault(defaultMealDtos)
+                val parsed = runCatching { json.decodeFromString<List<MealPresetDto>>(raw) }
+                if (parsed.isFailure && raw.isNotBlank()) {
+                    prefs[KEY_CORRUPTED_MEALS_BACKUP] = raw
+                }
+                parsed.getOrDefault(defaultMealDtos)
             }
             prefs[KEY_MEALS] = json.encodeToString(transform(current))
         }
     }
 
-    fun observeHistory(): Flow<List<DoseRecordDto>> = dataStore.data
-        .map { prefs -> prefs[KEY_HISTORY] }
-        .distinctUntilChanged()
-        .map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                runCatching { json.decodeFromString<List<DoseRecordDto>>(raw) }
-                    .getOrDefault(emptyList())
-            }
-        }
-        .flowOn(defaultDispatcher)
-
-    suspend fun updateHistory(transform: (List<DoseRecordDto>) -> List<DoseRecordDto>) {
+    suspend fun replaceAllMeals(meals: List<MealPresetDto>) {
+        val encoded = json.encodeToString(meals)
         dataStore.edit { prefs ->
-            val raw = prefs[KEY_HISTORY]
-            val current = if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                runCatching { json.decodeFromString<List<DoseRecordDto>>(raw) }
-                    .getOrDefault(emptyList())
-            }
-            prefs[KEY_HISTORY] = json.encodeToString(transform(current))
+            prefs[KEY_MEALS] = encoded
         }
+    }
+
+    /**
+     * Lee el historial legado guardado en DataStore JSON una sola vez para migrarlo a SQLite.
+     * Si el JSON legado estuviera corrupto, preserva el string crudo en KEY_CORRUPTED_HISTORY_BACKUP.
+     */
+    suspend fun consumeLegacyHistoryForMigration(): List<DoseRecordDto>? {
+        var migratedRecords: List<DoseRecordDto>? = null
+        dataStore.edit { prefs ->
+            if (prefs[KEY_HISTORY_MIGRATED_SQLITE] == true) {
+                migratedRecords = null
+                return@edit
+            }
+            val raw = prefs[KEY_HISTORY]
+            if (raw.isNullOrBlank()) {
+                prefs[KEY_HISTORY_MIGRATED_SQLITE] = true
+                migratedRecords = emptyList()
+                return@edit
+            }
+            val parsed = runCatching { json.decodeFromString<List<DoseRecordDto>>(raw) }
+            if (parsed.isSuccess) {
+                migratedRecords = parsed.getOrThrow()
+                prefs.remove(KEY_HISTORY)
+                prefs[KEY_HISTORY_MIGRATED_SQLITE] = true
+            } else {
+                prefs[KEY_CORRUPTED_HISTORY_BACKUP] = raw
+                prefs[KEY_HISTORY_MIGRATED_SQLITE] = true
+                migratedRecords = emptyList()
+            }
+        }
+        return migratedRecords
     }
 
     fun observeLastBasalTimestamp(): Flow<Long?> = dataStore.data
@@ -122,10 +138,28 @@ class MonoGlucoDataStore(
         }
     }
 
+    fun observeHypoTimerEndMillis(): Flow<Long?> = dataStore.data
+        .map { prefs -> prefs[KEY_HYPO_TIMER_END_MILLIS] }
+        .distinctUntilChanged()
+
+    suspend fun saveHypoTimerEndMillis(epochMillis: Long?) {
+        dataStore.edit { prefs ->
+            if (epochMillis == null) {
+                prefs.remove(KEY_HYPO_TIMER_END_MILLIS)
+            } else {
+                prefs[KEY_HYPO_TIMER_END_MILLIS] = epochMillis
+            }
+        }
+    }
+
     private companion object {
         val KEY_PARAMETERS = stringPreferencesKey("insulin_parameters_json")
         val KEY_MEALS = stringPreferencesKey("meal_presets_json")
         val KEY_HISTORY = stringPreferencesKey("dose_history_json")
+        val KEY_HISTORY_MIGRATED_SQLITE = booleanPreferencesKey("dose_history_migrated_sqlite")
+        val KEY_CORRUPTED_HISTORY_BACKUP = stringPreferencesKey("dose_history_corrupted_backup")
+        val KEY_CORRUPTED_MEALS_BACKUP = stringPreferencesKey("meal_presets_corrupted_backup")
         val KEY_LAST_BASAL_TIMESTAMP = longPreferencesKey("last_basal_epoch_millis")
+        val KEY_HYPO_TIMER_END_MILLIS = longPreferencesKey("hypo_timer_end_epoch_millis")
     }
 }

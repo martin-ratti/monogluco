@@ -36,6 +36,10 @@ class MealPresetRepositoryImpl(
         }
     }
 
+    override suspend fun replaceAllMeals(meals: List<MealPreset>) {
+        dataStore.replaceAllMeals(meals.map { it.toDto() })
+    }
+
     override suspend fun restoreDefaultMeals() {
         val defaults = DefaultMeals.list.map { it.toDto() }
         dataStore.updateMeals { defaults }

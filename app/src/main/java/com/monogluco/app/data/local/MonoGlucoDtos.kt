@@ -64,6 +64,16 @@ data class DoseRecordDto(
     val note: String = ""
 )
 
+@Serializable
+data class MonoGlucoBackupPayload(
+    val version: Int = 1,
+    val exportedAtEpochMillis: Long,
+    val parameters: InsulinParametersDto,
+    val meals: List<MealPresetDto>,
+    val history: List<DoseRecordDto>,
+    val lastBasalEpochMillis: Long? = null
+)
+
 fun InsulinParametersDto.toDomain(): InsulinParameters = InsulinParameters(
     targetGlucoseMgDl = targetGlucoseMgDl,
     sensitivityFactorMgDlPerUnit = sensitivityFactorMgDlPerUnit,

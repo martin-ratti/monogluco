@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class SettingsRepositoryImpl(
-    private val dataStore: MonoGlucoDataStore
+    private val dataStore: MonoGlucoDataStore,
+    private val onDataChanged: () -> Unit = {}
 ) : SettingsRepository {
 
     override fun observeParameters(): Flow<InsulinParameters> =
@@ -17,5 +18,6 @@ class SettingsRepositoryImpl(
 
     override suspend fun updateParameters(params: InsulinParameters) {
         dataStore.saveParameters(params.toDto())
+        onDataChanged()
     }
 }
