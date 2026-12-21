@@ -24,7 +24,8 @@ data class MealPreset(
     val carbsGrams: Int = 0,
     val smallExample: String = "",
     val mediumExample: String = "",
-    val largeExample: String = ""
+    val largeExample: String = "",
+    val isHighFat: Boolean = false
 ) {
     fun effectiveUnits(carbRatioGramsPerUnit: Int): Double {
         return when (inputMode) {
@@ -72,43 +73,40 @@ object DefaultMeals {
             name = "Pastas",
             emoji = "🍝",
             inputMode = MealInputMode.CARBS_GRAMS,
-            insulinUnits = 4.0,
-            carbsGrams = 60,
-            smallExample = "Medio plato o cazuela chica",
-            mediumExample = "1 plato normal al ras",
-            largeExample = "Plato hondo lleno o repetís"
+            carbsGrams = 50,
+            smallExample = "Medio plato de fideos",
+            mediumExample = "1 plato cocido (~200 g)",
+            largeExample = "Plato hondo lleno o ravioles (60 g)"
         ),
         MealPreset(
             id = "meal_papas",
             name = "Papas",
             emoji = "🥔",
             inputMode = MealInputMode.CARBS_GRAMS,
-            insulinUnits = 2.0,
-            carbsGrams = 30,
-            smallExample = "Puñadito / guarnición chica",
-            mediumExample = "1 guarnición normal",
-            largeExample = "Plato grande o bandeja"
+            carbsGrams = 40,
+            smallExample = "1 papa chica (~100 g = 20 g)",
+            mediumExample = "1 papa mediana (~200 g)",
+            largeExample = "Plato abundante o puré grande"
         ),
         MealPreset(
             id = "meal_pizza",
             name = "Pizza",
             emoji = "🍕",
             inputMode = MealInputMode.CARBS_GRAMS,
-            insulinUnits = 3.0,
-            carbsGrams = 45,
-            smallExample = "1 porción y media",
-            mediumExample = "2 porciones normales",
-            largeExample = "3 porciones"
+            carbsGrams = 47,
+            smallExample = "1 porción común o 2 a la piedra",
+            mediumExample = "2 porciones de pizza común",
+            largeExample = "3 porciones",
+            isHighFat = true
         ),
         MealPreset(
             id = "meal_mila_pure",
             name = "Mila con puré",
             emoji = "🍽️",
             inputMode = MealInputMode.CARBS_GRAMS,
-            insulinUnits = 2.5,
-            carbsGrams = 38,
-            smallExample = "Mila chica con poco puré",
-            mediumExample = "1 mila con puré normal",
+            carbsGrams = 45,
+            smallExample = "Mila con poco puré (~100 g papa)",
+            mediumExample = "1 mila con puré mediano (~200 g)",
             largeExample = "2 milas o mucho puré"
         ),
         MealPreset(
@@ -116,22 +114,20 @@ object DefaultMeals {
             name = "Desayuno / Merienda",
             emoji = "🥐",
             inputMode = MealInputMode.CARBS_GRAMS,
-            insulinUnits = 1.5,
-            carbsGrams = 23,
-            smallExample = "1 tostada o 1 medialuna",
-            mediumExample = "2 tostadas o 2 medialunas",
-            largeExample = "Tostado entero o 3 facturas"
+            carbsGrams = 26,
+            smallExample = "1 bizcochito (19 g) o 1 medialuna",
+            mediumExample = "2 reb. pan lactal o bizcochito + leche",
+            largeExample = "2 bizcochitos o 2 medialunas manteca"
         ),
         MealPreset(
             id = "meal_fruta",
             name = "Fruta / Colación",
             emoji = "🍎",
             inputMode = MealInputMode.CARBS_GRAMS,
-            insulinUnits = 1.0,
-            carbsGrams = 15,
-            smallExample = "1 mandarina o fruta chica",
-            mediumExample = "1 manzana o naranja",
-            largeExample = "Banana grande o bowl"
+            carbsGrams = 20,
+            smallExample = "1 mandarina, kiwi o durazno (10 g)",
+            mediumExample = "1 manzana, pera o naranja (200 g)",
+            largeExample = "1 banana (24 g) o manzana grande"
         )
     )
 }

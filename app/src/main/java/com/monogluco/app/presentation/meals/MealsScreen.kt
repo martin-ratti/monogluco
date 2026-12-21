@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,6 +69,7 @@ import com.monogluco.app.domain.model.MealInputMode
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.usecase.UnitsFormatter
+import com.monogluco.app.presentation.theme.warningStatusColors
 
 @Composable
 fun MealsScreen(
@@ -188,12 +190,33 @@ fun MealsScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = meal.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = meal.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (meal.isHighFat) {
+                                        val warnColors = warningStatusColors()
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = warnColors.container
+                                        ) {
+                                            Text(
+                                                text = "Grasa",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = warnColors.accent,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 val detail = when (meal.inputMode) {
                                     MealInputMode.DIRECT_UNITS ->
                                         "Mediana: +${UnitsFormatter.formatCompact(effective)} U (fijo)"
@@ -252,7 +275,7 @@ fun MealsScreen(
                 showCreateDialog = false
                 editingMeal = null
             },
-            onSave = { name, emoji, mode, units, carbs, smallEx, medEx, largeEx ->
+            onSave = { name, emoji, mode, units, carbs, smallEx, medEx, largeEx, isHighFat ->
                 viewModel.saveMeal(
                     existingId = editingMeal?.id,
                     name = name,
@@ -262,7 +285,8 @@ fun MealsScreen(
                     carbsGrams = carbs,
                     smallExample = smallEx,
                     mediumExample = medEx,
-                    largeExample = largeEx
+                    largeExample = largeEx,
+                    isHighFat = isHighFat
                 )
                 showCreateDialog = false
                 editingMeal = null
@@ -332,7 +356,7 @@ private fun MealEditorSheet(
     initialMeal: MealPreset?,
     carbRatio: Int,
     onDismiss: () -> Unit,
-    onSave: (String, String, MealInputMode, Double, Int, String, String, String) -> Unit
+    onSave: (String, String, MealInputMode, Double, Int, String, String, String, Boolean) -> Unit
 ) {
     val emojiOptions = listOf("🍝", "🥔", "🍕", "🍽️", "🥐", "🍎", "🍔", "🥪", "🍣", "🍰", "🥗", "🍨")
 
@@ -343,7 +367,11 @@ private fun MealEditorSheet(
         mutableStateOf(initialMeal?.inputMode ?: MealInputMode.CARBS_GRAMS)
     }
     var unitsText by rememberSaveable(mealKey) {
-        mutableStateOf(initialMeal?.let { UnitsFormatter.format(it.insulinUnits) } ?: "2")
+        val initialUnits = initialMeal?.let { meal ->
+            if (meal.inputMode == MealInputMode.DIRECT_UNITS) meal.insulinUnits
+            else meal.effectiveUnits(carbRatio)
+        }
+        mutableStateOf(initialUnits?.takeIf { it > 0.0 }?.let { UnitsFormatter.formatCompact(it) } ?: "2")
     }
     var carbsText by rememberSaveable(mealKey) {
         mutableStateOf(initialMeal?.carbsGrams?.takeIf { it > 0 }?.toString() ?: "30")
@@ -356,6 +384,9 @@ private fun MealEditorSheet(
     }
     var largeExample by rememberSaveable(mealKey) {
         mutableStateOf(initialMeal?.largeExample.orEmpty())
+    }
+    var isHighFat by rememberSaveable(mealKey) {
+        mutableStateOf(initialMeal?.isHighFat ?: false)
     }
 
     val previewUnits = when (inputMode) {
@@ -509,6 +540,43 @@ private fun MealEditorSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                val warnColors = warningStatusColors()
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isHighFat) warnColors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isHighFat) warnColors.accent.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Comida muy grasa (divide dosis)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isHighFat) warnColors.accent else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Al elegir este plato se activa automáticamente el bolo dividido (15 min antes y 1 h 30 min después)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isHighFat) warnColors.content else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = isHighFat,
+                            onCheckedChange = { isHighFat = it }
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
@@ -538,7 +606,8 @@ private fun MealEditorSheet(
                             parsedCarbs,
                             smallExample,
                             mediumExample,
-                            largeExample
+                            largeExample,
+                            isHighFat
                         )
                     },
                     enabled = name.isNotBlank() && isAmountValid,

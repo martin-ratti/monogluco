@@ -47,7 +47,8 @@ class MealsViewModel(
         carbsGrams: Int,
         smallExample: String = "",
         mediumExample: String = "",
-        largeExample: String = ""
+        largeExample: String = "",
+        isHighFat: Boolean = false
     ) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return
@@ -69,7 +70,8 @@ class MealsViewModel(
             carbsGrams = carbsGrams.coerceAtLeast(0),
             smallExample = smallExample.trim(),
             mediumExample = mediumExample.trim(),
-            largeExample = largeExample.trim()
+            largeExample = largeExample.trim(),
+            isHighFat = isHighFat
         )
         viewModelScope.launch {
             mealPresetRepository.upsertMeal(meal)
