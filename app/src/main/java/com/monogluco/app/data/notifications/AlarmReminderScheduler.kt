@@ -116,9 +116,49 @@ class AlarmReminderScheduler(
         manager.cancel(pendingIntent)
     }
 
+    override fun scheduleSplitDoseReminder(
+        triggerAtEpochMillis: Long,
+        remainingUnits: Double,
+        mealSummary: String
+    ) {
+        val manager = alarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ReminderBroadcastReceiver.ACTION_SPLIT_DOSE_REMINDER
+            putExtra(ReminderBroadcastReceiver.EXTRA_SPLIT_UNITS, remainingUnits)
+            putExtra(ReminderBroadcastReceiver.EXTRA_SPLIT_MEAL, mealSummary)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_SPLIT_DOSE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val safeTrigger = maxOf(triggerAtEpochMillis, System.currentTimeMillis() + 5_000L)
+        manager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            safeTrigger,
+            pendingIntent
+        )
+    }
+
+    override fun cancelSplitDoseReminder() {
+        val manager = alarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ReminderBroadcastReceiver.ACTION_SPLIT_DOSE_REMINDER
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_SPLIT_DOSE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        manager.cancel(pendingIntent)
+    }
+
     private companion object {
         const val REQUEST_CODE_BASAL = 301
         const val REQUEST_CODE_POST_DOSE = 302
         const val REQUEST_CODE_HYPO_RECHECK = 303
+        const val REQUEST_CODE_SPLIT_DOSE = 304
     }
 }

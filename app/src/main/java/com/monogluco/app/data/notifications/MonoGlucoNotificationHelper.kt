@@ -21,6 +21,7 @@ object MonoGlucoNotificationHelper {
     const val NOTIFICATION_ID_BASAL = 1001
     const val NOTIFICATION_ID_POST_DOSE = 1002
     const val NOTIFICATION_ID_HYPO_RECHECK = 1003
+    const val NOTIFICATION_ID_SPLIT_DOSE = 1004
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -33,10 +34,11 @@ object MonoGlucoNotificationHelper {
         }
         val urgentChannel = NotificationChannel(
             URGENT_CHANNEL_ID,
-            "Control de hipoglucemia (15 min)",
+            "Avisos prioritarios (15 min y 2.ª dosis)",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Aviso prioritario a los 15 minutos tras registrar una glucemia baja"
+            description = "Avisos con sonido y banner para control de hipoglucemia (15 min) y 2.ª mitad por comida grasa (1 h 30 min)"
+            enableVibration(true)
         }
         manager.createNotificationChannel(standardChannel)
         manager.createNotificationChannel(urgentChannel)

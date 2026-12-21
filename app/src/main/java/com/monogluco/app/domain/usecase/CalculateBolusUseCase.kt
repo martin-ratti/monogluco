@@ -6,7 +6,9 @@ import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.model.SelectedMeal
+import com.monogluco.app.domain.model.SplitDosePlan
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.round
@@ -20,6 +22,7 @@ class CalculateBolusUseCase {
         extraFoodLabel: String? = null,
         extraFoodLabels: List<String> = emptyList(),
         isExercisePlanned: Boolean = false,
+        isHighFatMeal: Boolean = false,
         activeInsulinUnits: Double = 0.0,
         glucoseTrend: GlucoseTrend? = null,
         inRangeStreak: Int = 0,
@@ -148,6 +151,21 @@ class CalculateBolusUseCase {
             mode = params.roundingMode
         )
 
+        val splitDosePlan = if (isHighFatMeal && suggestedUnits > 0.0) {
+            val step = params.penStepUnits.stepUnits.takeIf { it > 0.0 } ?: 1.0
+            val half = suggestedUnits / 2.0
+            val firstDose = round2(ceil((half / step) - 1e-9) * step).coerceAtMost(suggestedUnits)
+            val secondDose = round2(max(0.0, suggestedUnits - firstDose))
+            SplitDosePlan(
+                firstDoseUnits = firstDose,
+                secondDoseUnits = secondDose,
+                preMealMinutes = 15,
+                secondDoseDelayMinutes = 90
+            )
+        } else {
+            null
+        }
+
         // Solo marca alerta de stacking si la insulina activa realmente descontó de una dosis > 0
         val hasActiveInsulinWarning = appliedIobDeduction > 0.05
         val exceedsMaxSafeDose = suggestedUnits > params.maxSafeDoseUnits
@@ -177,6 +195,7 @@ class CalculateBolusUseCase {
             trendAdjustmentUnits = trendAdjustmentUnits,
             isImpendingHypo = isImpendingHypo,
             isTrendUpwardBlockedByIob = isTrendUpwardBlockedByIob,
+            splitDosePlan = splitDosePlan,
             params = params
         )
 
@@ -194,6 +213,8 @@ class CalculateBolusUseCase {
             trendAdjustmentUnits = trendAdjustmentUnits,
             isImpendingHypoglycemia = isImpendingHypo,
             isTrendUpwardBlockedByIob = isTrendUpwardBlockedByIob,
+            isHighFatMeal = isHighFatMeal,
+            splitDosePlan = splitDosePlan,
             mood = mood,
             monkeyMessage = message
         )
@@ -231,6 +252,7 @@ class CalculateBolusUseCase {
         trendAdjustmentUnits: Double,
         isImpendingHypo: Boolean,
         isTrendUpwardBlockedByIob: Boolean,
+        splitDosePlan: SplitDosePlan?,
         params: InsulinParameters
     ): String {
         val base = when {
@@ -323,6 +345,13 @@ class CalculateBolusUseCase {
             }
             if (exerciseDiscount > 0.05 && suggestedUnits > 0.0) {
                 add("Incluye descuento por actividad física.")
+            }
+            if (splitDosePlan != null) {
+                if (splitDosePlan.isSplittable) {
+                    add("Por comida grasa, dividila: ${UnitsFormatter.format(splitDosePlan.firstDoseUnits)} U unos 15 min antes de comer y ${UnitsFormatter.format(splitDosePlan.secondDoseUnits)} U a la 1 h 30 min después.")
+                } else {
+                    add("Al ser comida grasa, con tu lapicera (${params.penStepUnits.label}) no se puede partir esta dosis; aplicate ${UnitsFormatter.format(suggestedUnits)} U y chequeate a la 1 h 30 min.")
+                }
             }
             if (glucoseTrend != null && glucoseTrend != GlucoseTrend.STABLE) {
                 when {

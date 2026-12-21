@@ -152,6 +152,29 @@ class MonoGlucoDataStore(
         }
     }
 
+    fun observePendingSplitDose(): Flow<PendingSplitDoseDto?> = dataStore.data
+        .map { prefs -> prefs[KEY_PENDING_SPLIT_DOSE] }
+        .distinctUntilChanged()
+        .map { raw ->
+            if (raw.isNullOrBlank()) {
+                null
+            } else {
+                runCatching { json.decodeFromString<PendingSplitDoseDto>(raw) }.getOrNull()
+            }
+        }
+        .flowOn(defaultDispatcher)
+
+    suspend fun savePendingSplitDose(dto: PendingSplitDoseDto?) {
+        val encoded = dto?.let { json.encodeToString(it) }
+        dataStore.edit { prefs ->
+            if (encoded == null) {
+                prefs.remove(KEY_PENDING_SPLIT_DOSE)
+            } else {
+                prefs[KEY_PENDING_SPLIT_DOSE] = encoded
+            }
+        }
+    }
+
     private companion object {
         val KEY_PARAMETERS = stringPreferencesKey("insulin_parameters_json")
         val KEY_MEALS = stringPreferencesKey("meal_presets_json")
@@ -161,5 +184,6 @@ class MonoGlucoDataStore(
         val KEY_CORRUPTED_MEALS_BACKUP = stringPreferencesKey("meal_presets_corrupted_backup")
         val KEY_LAST_BASAL_TIMESTAMP = longPreferencesKey("last_basal_epoch_millis")
         val KEY_HYPO_TIMER_END_MILLIS = longPreferencesKey("hypo_timer_end_epoch_millis")
+        val KEY_PENDING_SPLIT_DOSE = stringPreferencesKey("pending_split_dose_json")
     }
 }

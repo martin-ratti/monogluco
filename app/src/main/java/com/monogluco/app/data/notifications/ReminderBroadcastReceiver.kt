@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.monogluco.app.MonoGlucoApplication
 import com.monogluco.app.di.AppContainer
+import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.widget.MonoGlucoWidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,21 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                             notificationId = MonoGlucoNotificationHelper.NOTIFICATION_ID_HYPO_RECHECK,
                             title = "🐵 Pasaron 15 minutos — Volvé a medirte",
                             body = "Chequeá si tu glucemia ya subió de tu mínimo normal. Si sigue baja, repetí otros 15 g de azúcar rápida.",
+                            urgent = true
+                        )
+                    }
+                    ACTION_SPLIT_DOSE_REMINDER -> {
+                        val pending = container.doseHistoryRepository.observePendingSplitDose().first()
+                        val units = pending?.remainingUnits
+                            ?: intent.getDoubleExtra(EXTRA_SPLIT_UNITS, 0.0)
+                        val meal = pending?.mealSummary
+                            ?: intent.getStringExtra(EXTRA_SPLIT_MEAL).orEmpty()
+                        val mealPart = if (meal.isNotBlank()) " por $meal" else ""
+                        MonoGlucoNotificationHelper.showReminder(
+                            context = appContext,
+                            notificationId = MonoGlucoNotificationHelper.NOTIFICATION_ID_SPLIT_DOSE,
+                            title = "🐵 Hora de tu 2.ª mitad (comida grasa)",
+                            body = "Pasó 1 h 30 min. Te toca la 2.ª parte (${UnitsFormatter.format(units)} U$mealPart). Medite antes de aplicarla por las dudas.",
                             urgent = true
                         )
                     }
@@ -104,6 +120,14 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
         if (hypoEndMillis != null && hypoEndMillis > System.currentTimeMillis()) {
             container.reminderScheduler.scheduleHypoRecheckReminder(hypoEndMillis)
         }
+        val pendingSplit = container.doseHistoryRepository.observePendingSplitDose().first()
+        if (pendingSplit != null && pendingSplit.triggerAtEpochMillis > System.currentTimeMillis()) {
+            container.reminderScheduler.scheduleSplitDoseReminder(
+                triggerAtEpochMillis = pendingSplit.triggerAtEpochMillis,
+                remainingUnits = pendingSplit.remainingUnits,
+                mealSummary = pendingSplit.mealSummary
+            )
+        }
         MonoGlucoWidgetUpdater.requestUpdate(context)
     }
 
@@ -112,5 +136,8 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_MARK_BASAL_FROM_NOTIFICATION = "com.monogluco.app.ACTION_MARK_BASAL_FROM_NOTIFICATION"
         const val ACTION_POST_DOSE_REMINDER = "com.monogluco.app.ACTION_POST_DOSE_REMINDER"
         const val ACTION_HYPO_RECHECK_REMINDER = "com.monogluco.app.ACTION_HYPO_RECHECK_REMINDER"
+        const val ACTION_SPLIT_DOSE_REMINDER = "com.monogluco.app.ACTION_SPLIT_DOSE_REMINDER"
+        const val EXTRA_SPLIT_UNITS = "extra_split_units"
+        const val EXTRA_SPLIT_MEAL = "extra_split_meal"
     }
 }

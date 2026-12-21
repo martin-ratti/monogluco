@@ -7,7 +7,9 @@ import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealPreset
+import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.model.SelectedMeal
+import kotlin.math.round
 
 enum class QuickExtraOption(
     val title: String,
@@ -31,11 +33,11 @@ data class SelectedCatalogFood(
     val item: CommonFoodItem,
     val quantity: Int = 1
 ) {
-    val totalCarbsGrams: Int
-        get() = item.carbsGramsPerServing * quantity.coerceAtLeast(1)
+    val totalCarbsGrams: Double
+        get() = round((item.carbsGramsPerServing * quantity.coerceAtLeast(1)) * 100.0) / 100.0
 
     fun unitsFor(carbRatioGramsPerUnit: Int): Double {
-        return totalCarbsGrams.toDouble() / carbRatioGramsPerUnit.coerceAtLeast(1)
+        return totalCarbsGrams / carbRatioGramsPerUnit.coerceAtLeast(1)
     }
 
     val displayLabel: String
@@ -53,6 +55,7 @@ data class CalculatorUiState(
     val manualExtraUnits: Double = 0.0,
     val isExtraSectionExpanded: Boolean = false,
     val isExercisePlanned: Boolean = false,
+    val isHighFatMeal: Boolean = false,
     val activeInsulinUnits: Double = 0.0,
     val activeTimeSlot: DayTimeSlot = DayTimeSlot.AFTERNOON,
     val isTimeSlotOverridden: Boolean = false,
@@ -60,8 +63,13 @@ data class CalculatorUiState(
     val calculation: BolusCalculationResult = BolusCalculationResult.WaitingInput(),
     val isBasalAppliedToday: Boolean = false,
     val lastBasalTimeLabel: String? = null,
-    val hypoTimerEndEpochMillis: Long? = null
+    val hypoTimerEndEpochMillis: Long? = null,
+    val pendingSplitDose: PendingSplitDose? = null
 ) {
+    val hasHighFatFoodSelected: Boolean
+        get() = selectedMeals.any { it.preset.isHighFat } ||
+            selectedCatalogFoods.any { it.item.isHighFat }
+
     val totalExtraUnits: Double
         get() {
             val ratio = parameters.carbRatioGramsPerUnit

@@ -6,4 +6,6 @@ interface ReminderScheduler {
     fun cancelPostDoseReminder()
     fun scheduleHypoRecheckReminder(triggerAtEpochMillis: Long)
     fun cancelHypoRecheckReminder()
+    fun scheduleSplitDoseReminder(triggerAtEpochMillis: Long, remainingUnits: Double, mealSummary: String)
+    fun cancelSplitDoseReminder()
 }

@@ -5,6 +5,7 @@ import com.monogluco.app.data.local.MonoGlucoDataStore
 import com.monogluco.app.data.local.toDomain
 import com.monogluco.app.data.local.toDto
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.repository.DoseHistoryRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -64,5 +65,13 @@ class DoseHistoryRepositoryImpl(
 
     override suspend fun setHypoTimerEndMillis(epochMillis: Long?) {
         dataStore.saveHypoTimerEndMillis(epochMillis)
+    }
+
+    override fun observePendingSplitDose(): Flow<PendingSplitDose?> =
+        dataStore.observePendingSplitDose()
+            .map { dto -> dto?.toDomain() }
+
+    override suspend fun setPendingSplitDose(pending: PendingSplitDose?) {
+        dataStore.savePendingSplitDose(pending?.toDto())
     }
 }

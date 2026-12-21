@@ -1,6 +1,7 @@
 package com.monogluco.app.data.local
 
 import com.monogluco.app.domain.model.AppThemeMode
+import com.monogluco.app.domain.model.DefaultMeals
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.GlucoseTrend
@@ -8,6 +9,7 @@ import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealInputMode
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.PenStep
+import com.monogluco.app.domain.model.PendingSplitDose
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -51,7 +53,8 @@ data class MealPresetDto(
     val carbsGrams: Int = 0,
     val smallExample: String = "",
     val mediumExample: String = "",
-    val largeExample: String = ""
+    val largeExample: String = "",
+    val isHighFat: Boolean? = null
 )
 
 @Serializable
@@ -66,6 +69,13 @@ data class DoseRecordDto(
     val hadExerciseAdjustment: Boolean = false,
     val note: String = "",
     val glucoseTrend: String? = null
+)
+
+@Serializable
+data class PendingSplitDoseDto(
+    val triggerAtEpochMillis: Long,
+    val remainingUnits: Double,
+    val mealSummary: String = ""
 )
 
 @Serializable
@@ -147,7 +157,8 @@ fun MealPresetDto.toDomain(): MealPreset = MealPreset(
     carbsGrams = carbsGrams,
     smallExample = smallExample,
     mediumExample = mediumExample,
-    largeExample = largeExample
+    largeExample = largeExample,
+    isHighFat = isHighFat ?: (DefaultMeals.list.find { it.id == id }?.isHighFat ?: false)
 )
 
 fun MealPreset.toDto(): MealPresetDto = MealPresetDto(
@@ -159,7 +170,8 @@ fun MealPreset.toDto(): MealPresetDto = MealPresetDto(
     carbsGrams = carbsGrams,
     smallExample = smallExample,
     mediumExample = mediumExample,
-    largeExample = largeExample
+    largeExample = largeExample,
+    isHighFat = isHighFat
 )
 
 fun DoseRecordDto.toDomain(): DoseRecord = DoseRecord(
@@ -186,4 +198,16 @@ fun DoseRecord.toDto(): DoseRecordDto = DoseRecordDto(
     hadExerciseAdjustment = hadExerciseAdjustment,
     note = note,
     glucoseTrend = glucoseTrend?.name
+)
+
+fun PendingSplitDoseDto.toDomain(): PendingSplitDose = PendingSplitDose(
+    triggerAtEpochMillis = triggerAtEpochMillis,
+    remainingUnits = remainingUnits,
+    mealSummary = mealSummary
+)
+
+fun PendingSplitDose.toDto(): PendingSplitDoseDto = PendingSplitDoseDto(
+    triggerAtEpochMillis = triggerAtEpochMillis,
+    remainingUnits = remainingUnits,
+    mealSummary = mealSummary
 )

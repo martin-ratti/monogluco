@@ -1,5 +1,15 @@
 package com.monogluco.app.domain.model
 
+data class SplitDosePlan(
+    val firstDoseUnits: Double,
+    val secondDoseUnits: Double,
+    val preMealMinutes: Int = 15,
+    val secondDoseDelayMinutes: Int = 90
+) {
+    val isSplittable: Boolean
+        get() = firstDoseUnits > 0.0 && secondDoseUnits > 0.0
+}
+
 sealed interface BolusCalculationResult {
     val mood: MonkeyMood
     val monkeyMessage: String
@@ -37,6 +47,8 @@ sealed interface BolusCalculationResult {
         val trendAdjustmentUnits: Double = 0.0,
         val isImpendingHypoglycemia: Boolean = false,
         val isTrendUpwardBlockedByIob: Boolean = false,
+        val isHighFatMeal: Boolean = false,
+        val splitDosePlan: SplitDosePlan? = null,
         override val mood: MonkeyMood,
         override val monkeyMessage: String
     ) : BolusCalculationResult

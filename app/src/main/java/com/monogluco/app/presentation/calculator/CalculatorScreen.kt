@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -136,8 +137,10 @@ import com.monogluco.app.domain.model.FoodCategory
 import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.MealPreset
 import com.monogluco.app.domain.model.MonkeyMood
+import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.model.SelectedMeal
+import com.monogluco.app.domain.model.SplitDosePlan
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.components.MonkeyAvatarCard
 import com.monogluco.app.presentation.theme.CalmPlum
@@ -186,7 +189,8 @@ fun CalculatorScreen(
         state.selectedTrend != null ||
         state.selectedMeals.isNotEmpty() ||
         state.totalExtraUnits > 0.0 ||
-        state.isExercisePlanned
+        state.isExercisePlanned ||
+        state.isHighFatMeal
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -268,6 +272,23 @@ fun CalculatorScreen(
                     )
                 }
 
+                // Cuenta regresiva en vivo de 1 h 30 min para 2.ª mitad de comida muy grasa
+                state.pendingSplitDose?.let { pending ->
+                    SplitDoseCountdownBanner(
+                        pending = pending,
+                        normalRangeMinMgDl = state.parameters.normalRangeMinMgDl,
+                        onCompleteWithGlucose = { glucoseText ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.onCompleteSplitSecondDose(glucoseText)
+                        },
+                        onCompleteWithoutGlucose = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.onCompleteSplitSecondDose(null)
+                        },
+                        onDismiss = viewModel::onDismissPendingSplitDose
+                    )
+                }
+
                 // Banner de insulina activa (solo si está activada en Ajustes)
                 AnimatedVisibility(visible = state.parameters.activeInsulinEnabled && state.activeInsulinUnits > 0.05) {
                     ActiveInsulinBanner(
@@ -330,6 +351,20 @@ fun CalculatorScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.onRegisterDose(customUnits, note)
                         },
+                        onRegisterSplitFirstDose = {
+                            focusManager.clearFocus()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                            viewModel.onRegisterSplitFirstDose()
+                        },
                         onRegisterHypoglycemia = { startTimer ->
                             focusManager.clearFocus()
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -373,6 +408,13 @@ fun CalculatorScreen(
                     onAdjustManualExtra = viewModel::onAdjustManualExtraUnits
                 )
 
+                // Opción de comida muy grasa (bolo dividido 15 min antes / 1 h 30 min después)
+                HighFatMealToggleCard(
+                    isChecked = state.isHighFatMeal,
+                    hasSuggestedHighFatFood = state.hasHighFatFoodSelected,
+                    onCheckedChange = viewModel::onToggleHighFatMeal
+                )
+
                 // PASO 3: Actividad física opcional
                 ExerciseToggleCard(
                     isChecked = state.isExercisePlanned,
@@ -399,6 +441,20 @@ fun CalculatorScreen(
                                 focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.onRegisterDose(customUnits, note)
+                            },
+                            onRegisterSplitFirstDose = {
+                                focusManager.clearFocus()
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!granted) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                                viewModel.onRegisterSplitFirstDose()
                             },
                             onRegisterHypoglycemia = { startTimer ->
                                 focusManager.clearFocus()
@@ -441,7 +497,7 @@ fun CalculatorScreen(
                             }
                         },
                         onQuickRegister = {
-                            if (res.exceedsMaxSafeDose) {
+                            if (res.exceedsMaxSafeDose || res.splitDosePlan?.isSplittable == true) {
                                 scope.launch {
                                     scrollState.animateScrollTo(
                                         resultCardTopPx.roundToInt().coerceIn(0, scrollState.maxValue)
@@ -485,7 +541,12 @@ private fun FloatingSuggestedDoseBar(
         result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
         else -> RosePrimary
     }
-    val unitsText = UnitsFormatter.format(result.suggestedUnits)
+    val split = result.splitDosePlan?.takeIf { it.isSplittable }
+    val unitsText = if (split != null) {
+        "${UnitsFormatter.format(split.firstDoseUnits)} + ${UnitsFormatter.format(split.secondDoseUnits)} U"
+    } else {
+        "${UnitsFormatter.format(result.suggestedUnits)} U"
+    }
 
     Surface(
         onClick = onScrollToBreakdown,
@@ -512,7 +573,7 @@ private fun FloatingSuggestedDoseBar(
                     color = accentColor.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "$unitsText U",
+                        text = unitsText,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = accentColor,
@@ -521,7 +582,11 @@ private fun FloatingSuggestedDoseBar(
                 }
                 Column {
                     Text(
-                        text = if (result.exceedsMaxSafeDose) "Dosis alta sugerida" else "Dosis sugerida",
+                        text = when {
+                            result.exceedsMaxSafeDose -> "Dosis alta sugerida"
+                            split != null -> "Dosis dividida"
+                            else -> "Dosis sugerida"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
@@ -546,6 +611,7 @@ private fun FloatingSuggestedDoseBar(
                 Text(
                     text = when {
                         result.exceedsMaxSafeDose -> "Revisar"
+                        split != null -> "Ver"
                         result.suggestedUnits > 0.0 -> "Registrar"
                         else -> "Guardar"
                     },
@@ -623,6 +689,238 @@ private fun HypoCountdownBanner(
             }
             TextButton(onClick = onCancel) {
                 Text("Ya me medí", color = danger.accent, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitDoseCountdownBanner(
+    pending: PendingSplitDose,
+    normalRangeMinMgDl: Int,
+    onCompleteWithGlucose: (String) -> Unit,
+    onCompleteWithoutGlucose: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val warning = warningStatusColors()
+    val danger = dangerStatusColors()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var remainingSeconds by remember(pending.triggerAtEpochMillis) {
+        mutableIntStateOf(((pending.triggerAtEpochMillis - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0))
+    }
+    var isExpanded by rememberSaveable(pending.triggerAtEpochMillis) { mutableStateOf(false) }
+    var glucoseText by rememberSaveable(pending.triggerAtEpochMillis) { mutableStateOf("") }
+
+    LaunchedEffect(pending.triggerAtEpochMillis) {
+        while (true) {
+            val left = ((pending.triggerAtEpochMillis - System.currentTimeMillis()) / 1000L).toInt()
+            if (left <= 0) {
+                remainingSeconds = 0
+                break
+            }
+            remainingSeconds = left
+            delay(1_000L)
+        }
+    }
+
+    val isDue = remainingSeconds <= 0
+    val hours = remainingSeconds / 3600
+    val minutes = (remainingSeconds % 3600) / 60
+    val seconds = remainingSeconds % 60
+    val countdownText = if (hours > 0) {
+        "${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+    } else {
+        "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+    }
+    val remainingUnitsText = UnitsFormatter.format(pending.remainingUnits)
+    val parsedGlucose = glucoseText.toIntOrNull()
+    val isHypo = parsedGlucose != null && parsedGlucose in 20 until normalRangeMinMgDl
+    val isOutOfRange = parsedGlucose != null && (parsedGlucose < 20 || parsedGlucose > 600)
+    val canSaveWithGlucose = parsedGlucose != null && parsedGlucose in normalRangeMinMgDl..600
+
+    fun hideKeyboardAndCollapse() {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        isExpanded = false
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = warning.container,
+        border = BorderStroke(1.2.dp, warning.accent.copy(alpha = if (isDue) 0.85f else 0.5f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = warning.accent
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isDue) {
+                            "¡Ya pasó 1 h 30 min! Te toca la 2.ª mitad ($remainingUnitsText U)"
+                        } else {
+                            "2.ª mitad ($remainingUnitsText U) en $countdownText"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = warning.accent
+                    )
+                    if (pending.mealSummary.isNotBlank()) {
+                        Text(
+                            text = "Comida grasa · ${pending.mealSummary}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = warning.content,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (!isExpanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { isExpanded = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = warning.accent,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = "Registrar 2.ª mitad",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Descartar", color = warning.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Si podés, medite antes de aplicar la 2.ª mitad ($remainingUnitsText U).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = glucoseText,
+                            onValueChange = { glucoseText = it.filter(Char::isDigit).take(3) },
+                            label = { Text("¿En cuánto estás ahora? (mg/dL)") },
+                            placeholder = { Text("Ej: 155") },
+                            singleLine = true,
+                            isError = isHypo || isOutOfRange,
+                            shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (isHypo) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = danger.container,
+                                border = BorderStroke(1.dp, danger.accent.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = danger.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "¡Ojo! Estás baja ($parsedGlucose mg/dL, debajo de tu mínimo de $normalRangeMinMgDl). No te apliques la 2.ª mitad todavía.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = danger.content
+                                    )
+                                }
+                            }
+                        } else if (isOutOfRange) {
+                            Text(
+                                text = "Ingresá un valor válido entre 20 y 600 mg/dL.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = danger.accent
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val submitted = glucoseText
+                                hideKeyboardAndCollapse()
+                                onCompleteWithGlucose(submitted)
+                            },
+                            enabled = canSaveWithGlucose,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Guardar 2.ª mitad ($remainingUnitsText U)")
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    hideKeyboardAndCollapse()
+                                    onCompleteWithoutGlucose()
+                                }
+                            ) {
+                                Text("Ya me la puse (sin medir)")
+                            }
+                            TextButton(
+                                onClick = {
+                                    hideKeyboardAndCollapse()
+                                }
+                            ) {
+                                Text("Cerrar")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1117,7 +1415,7 @@ private fun MealsStepCard(
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Text(
-                                        text = "${food.totalCarbsGrams} g carbos · +${UnitsFormatter.formatCompact(food.unitsFor(carbRatio))} U",
+                                        text = "${UnitsFormatter.format(food.totalCarbsGrams)} g carbos · +${UnitsFormatter.formatCompact(food.unitsFor(carbRatio))} U",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -1375,7 +1673,7 @@ private fun CommonFoodSearchSheet(
                     onValueChange = { query = it },
                     placeholder = {
                         Text(
-                            text = "Buscar empanada, arroz, helado...",
+                            text = "Buscar bizcochito, chipa, empanada, arroz...",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1428,7 +1726,7 @@ private fun CommonFoodSearchSheet(
                     } else {
                         items(results, key = { it.id }) { item ->
                             val isPicked = chosenItem?.id == item.id
-                            val unitsPerServing = item.carbsGramsPerServing.toDouble() / carbRatio.coerceAtLeast(1)
+                            val unitsPerServing = item.carbsGramsPerServing / carbRatio.coerceAtLeast(1)
                             Surface(
                                 onClick = {
                                     chosenItem = item
@@ -1450,14 +1748,37 @@ private fun CommonFoodSearchSheet(
                                     Text(item.emoji, fontSize = 22.sp)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (item.isHighFat) {
+                                                val warnColors = warningStatusColors()
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = warnColors.container
+                                                ) {
+                                                    Text(
+                                                        text = "Grasa",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = warnColors.accent,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "${item.servingDescription} · ${item.carbsGramsPerServing}g (≈ +${UnitsFormatter.formatCompact(unitsPerServing)} U)",
+                                            text = "${item.servingDescription} · ${UnitsFormatter.format(item.carbsGramsPerServing)}g (≈ +${UnitsFormatter.formatCompact(unitsPerServing)} U)",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (isPicked) {
                                                 MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
@@ -1474,7 +1795,7 @@ private fun CommonFoodSearchSheet(
 
                 chosenItem?.let { item ->
                     val totalGrams = item.carbsGramsPerServing * quantity
-                    val totalUnits = totalGrams.toDouble() / carbRatio.coerceAtLeast(1)
+                    val totalUnits = totalGrams / carbRatio.coerceAtLeast(1)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -1494,7 +1815,7 @@ private fun CommonFoodSearchSheet(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "$totalGrams g carbos → +${UnitsFormatter.formatCompact(totalUnits)} U",
+                                    text = "${UnitsFormatter.format(totalGrams)} g carbos → +${UnitsFormatter.formatCompact(totalUnits)} U",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -1521,7 +1842,8 @@ private fun CommonFoodSearchSheet(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 FilledTonalIconButton(
-                                    onClick = { if (quantity < 10) quantity++ },
+                                    onClick = { if (quantity < 20) quantity++ },
+                                    enabled = quantity < 20,
                                     shape = CircleShape,
                                     modifier = Modifier.size(34.dp)
                                 ) {
@@ -1620,6 +1942,22 @@ private fun MealTileCard(
                         overflow = TextOverflow.Ellipsis,
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (meal.isHighFat) {
+                        val warnColors = warningStatusColors()
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = warnColors.container
+                        ) {
+                            Text(
+                                text = "Grasa",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = warnColors.accent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                 }
             }
             if (isSelected) {
@@ -1731,6 +2069,90 @@ private fun PortionPickerBox(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HighFatMealToggleCard(
+    isChecked: Boolean,
+    hasSuggestedHighFatFood: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val warning = warningStatusColors()
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (isChecked) warning.container else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isChecked) warning.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isChecked) MaterialTheme.colorScheme.surface
+                                else warning.container
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = "🥩", fontSize = 19.sp)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Comida muy grasa (asado, pizza, fritos...)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isChecked) warning.accent else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Divide la dosis: 1.ª mitad 15 min antes y 2.ª mitad a la 1 h 30 min",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isChecked) warning.content else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = isChecked,
+                    onCheckedChange = onCheckedChange
+                )
+            }
+            if (hasSuggestedHighFatFood) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isChecked) MaterialTheme.colorScheme.surface.copy(alpha = 0.78f) else warning.container
+                ) {
+                    Text(
+                        text = if (isChecked) {
+                            "Activado automáticamente por tu comida grasa (podés apagarlo si preferís)"
+                        } else {
+                            "Elegiste una comida grasa — activalo acá si querés dividir la dosis"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = warning.accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
             }
         }
@@ -1939,15 +2361,19 @@ private fun ResultSummaryCard(
     penStepLabel: String,
     maxSafeDoseUnits: Double,
     onRegisterDose: (Double?, String) -> Unit,
+    onRegisterSplitFirstDose: () -> Unit,
     onRegisterHypoglycemia: (Boolean) -> Unit
 ) {
     var pendingHighDoseUnits by rememberSaveable { mutableStateOf<Double?>(null) }
     var pendingHighDoseNote by rememberSaveable { mutableStateOf("") }
+    var pendingHighDoseIsSplit by rememberSaveable { mutableStateOf(false) }
     var showHighDoseConfirm by rememberSaveable { mutableStateOf(false) }
     var showAdjustDialog by rememberSaveable { mutableStateOf(false) }
     val isDark = LocalIsDarkTheme.current
     val warning = warningStatusColors()
     val danger = dangerStatusColors()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     when (result) {
         is BolusCalculationResult.WaitingInput -> {
             Surface(
@@ -2273,6 +2699,16 @@ private fun ResultSummaryCard(
                         }
                     }
 
+                    val splitPlan = result.splitDosePlan
+                    if (splitPlan != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SplitDosePlanCard(
+                            plan = splitPlan,
+                            penStepLabel = penStepLabel,
+                            accentColor = accentColor
+                        )
+                    }
+
                     if (result.exceedsMaxSafeDose) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Surface(
@@ -2295,19 +2731,23 @@ private fun ResultSummaryCard(
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
+                    val splittable = splitPlan?.takeIf { it.isSplittable }
                     Button(
                         onClick = {
                             if (result.exceedsMaxSafeDose) {
                                 pendingHighDoseUnits = null
                                 pendingHighDoseNote = ""
+                                pendingHighDoseIsSplit = splittable != null
                                 showHighDoseConfirm = true
+                            } else if (splittable != null) {
+                                onRegisterSplitFirstDose()
                             } else {
                                 onRegisterDose(null, "")
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp),
+                            .heightIn(min = 54.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
@@ -2315,12 +2755,16 @@ private fun ResultSummaryCard(
                         )
                     ) {
                         Text(
-                            text = if (result.suggestedUnits > 0.0) {
-                                "Registrar aplicación (${UnitsFormatter.format(result.suggestedUnits)} U)"
-                            } else {
-                                "Guardar control en el historial"
+                            text = when {
+                                splittable != null ->
+                                    "Registrar 1.ª mitad (${UnitsFormatter.format(splittable.firstDoseUnits)} U) y avisarme en 1 h 30 min"
+                                result.suggestedUnits > 0.0 ->
+                                    "Registrar aplicación (${UnitsFormatter.format(result.suggestedUnits)} U)"
+                                else ->
+                                    "Guardar control en el historial"
                             },
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center
                         )
                     }
                     TextButton(
@@ -2347,7 +2791,12 @@ private fun ResultSummaryCard(
                     confirmButton = {
                         TextButton(onClick = {
                             showHighDoseConfirm = false
-                            onRegisterDose(pendingHighDoseUnits, pendingHighDoseNote)
+                            if (pendingHighDoseIsSplit) {
+                                pendingHighDoseIsSplit = false
+                                onRegisterSplitFirstDose()
+                            } else {
+                                onRegisterDose(pendingHighDoseUnits, pendingHighDoseNote)
+                            }
                         }) { Text("Sí, registrar", color = danger.accent) }
                     },
                     dismissButton = {
@@ -2361,7 +2810,11 @@ private fun ResultSummaryCard(
                 var noteText by rememberSaveable { mutableStateOf("") }
                 val stepLabel = UnitsFormatter.format(penStepUnits)
                 AlertDialog(
-                    onDismissRequest = { showAdjustDialog = false },
+                    onDismissRequest = {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                        showAdjustDialog = false
+                    },
                     title = { Text("Registrar con ajustes") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2430,10 +2883,13 @@ private fun ResultSummaryCard(
                     },
                     confirmButton = {
                         TextButton(onClick = {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
                             showAdjustDialog = false
                             if (customUnits > maxSafeDoseUnits) {
                                 pendingHighDoseUnits = customUnits
                                 pendingHighDoseNote = noteText
+                                pendingHighDoseIsSplit = false
                                 showHighDoseConfirm = true
                             } else {
                                 onRegisterDose(customUnits, noteText)
@@ -2441,8 +2897,107 @@ private fun ResultSummaryCard(
                         }) { Text("Guardar") }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showAdjustDialog = false }) { Text("Cancelar") }
+                        TextButton(onClick = {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            showAdjustDialog = false
+                        }) { Text("Cancelar") }
                     }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitDosePlanCard(
+    plan: SplitDosePlan,
+    penStepLabel: String,
+    accentColor: Color
+) {
+    val warning = warningStatusColors()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = warning.container,
+        border = BorderStroke(1.dp, warning.accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = warning.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Plan dividido (comida muy grasa)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = warning.accent
+                )
+            }
+            if (plan.isSplittable) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "1.ª mitad · ${plan.preMealMinutes} min antes",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "${UnitsFormatter.format(plan.firstDoseUnits)} U",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accentColor
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "2.ª mitad · en 1 h 30 min",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "${UnitsFormatter.format(plan.secondDoseUnits)} U",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = warning.accent
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Con tu lapicera ($penStepLabel) no se puede partir esta dosis. Aplicá ${UnitsFormatter.format(plan.firstDoseUnits)} U y volvé a medirte a la 1 h 30 min.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = warning.content
                 )
             }
         }

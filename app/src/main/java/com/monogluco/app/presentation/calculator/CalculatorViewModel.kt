@@ -8,6 +8,7 @@ import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.MealPreset
+import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.model.PortionSize
 import com.monogluco.app.domain.model.SelectedMeal
 import com.monogluco.app.domain.repository.DoseHistoryRepository
@@ -49,14 +50,17 @@ private data class DraftInputs(
     val manualExtraUnits: Double = 0.0,
     val isExtraSectionExpanded: Boolean = false,
     val isExercisePlanned: Boolean = false,
+    val manualHighFatOverride: Boolean? = null,
     val manualTimeSlotOverride: DayTimeSlot? = null,
     val overrideCreatedSlot: DayTimeSlot? = null
 )
 
 private data class LastRegisteredSnapshot(
     val recordId: String,
-    val previousDraft: DraftInputs,
-    val scheduledPostDoseReminder: Boolean
+    val previousDraft: DraftInputs?,
+    val scheduledPostDoseReminder: Boolean,
+    val scheduledSplitDose: Boolean = false,
+    val restoredPendingSplit: PendingSplitDose? = null
 )
 
 class CalculatorViewModel(
@@ -100,9 +104,10 @@ class CalculatorViewModel(
     private val basalAndTimerFlow = combine(
         doseHistoryRepository.observeLastBasalTimestamp(),
         doseHistoryRepository.observeHypoTimerEndMillis(),
+        doseHistoryRepository.observePendingSplitDose(),
         timeTick
-    ) { lastBasal, hypoTimerEnd, _ ->
-        lastBasal to hypoTimerEnd
+    ) { lastBasal, hypoTimerEnd, pendingSplit, _ ->
+        Triple(lastBasal, hypoTimerEnd, pendingSplit)
     }
 
     val uiState: StateFlow<CalculatorUiState> = combine(
@@ -113,7 +118,7 @@ class CalculatorViewModel(
         basalAndTimerFlow
     ) { draft, baseParams, meals, historyAndStreak, basalAndTimer ->
         val (history, inRangeStreak) = historyAndStreak
-        val (lastBasalMillis, rawHypoTimerEnd) = basalAndTimer
+        val (lastBasalMillis, rawHypoTimerEnd, rawPendingSplit) = basalAndTimer
         val now = clockMillis()
         val currentHour = Instant.ofEpochMilli(now).atZone(zoneId).hour
         val autoSlot = DayTimeSlot.fromHour(currentHour)
@@ -161,12 +166,17 @@ class CalculatorViewModel(
             }
         }
 
+        val hasHighFatFood = syncedSelected.any { it.preset.isHighFat } ||
+            draft.selectedCatalogFoods.any { it.item.isHighFat }
+        val effectiveHighFatMeal = draft.manualHighFatOverride ?: hasHighFatFood
+
         val calculation = calculateBolusUseCase(
             glucoseInput = draft.glucoseInput,
             selectedMeals = syncedSelected,
             manualExtraUnits = combinedExtraUnits,
             extraFoodLabels = extraLabels,
             isExercisePlanned = draft.isExercisePlanned,
+            isHighFatMeal = effectiveHighFatMeal,
             activeInsulinUnits = activeInsulin,
             glucoseTrend = draft.selectedTrend,
             inRangeStreak = inRangeStreak,
@@ -175,6 +185,9 @@ class CalculatorViewModel(
 
         val (basalToday, basalLabel) = evaluateBasalToday(lastBasalMillis, now, zoneId)
         val activeHypoEnd = rawHypoTimerEnd?.takeIf { it > now }
+        val activePendingSplit = rawPendingSplit?.takeIf {
+            (now - it.triggerAtEpochMillis) <= SPLIT_DOSE_STALE_WINDOW_MILLIS
+        }
 
         CalculatorUiState(
             glucoseInput = draft.glucoseInput,
@@ -186,6 +199,7 @@ class CalculatorViewModel(
             manualExtraUnits = draft.manualExtraUnits,
             isExtraSectionExpanded = draft.isExtraSectionExpanded,
             isExercisePlanned = draft.isExercisePlanned,
+            isHighFatMeal = effectiveHighFatMeal,
             activeInsulinUnits = activeInsulin,
             activeTimeSlot = activeSlot,
             isTimeSlotOverridden = isSlotOverridden,
@@ -193,7 +207,8 @@ class CalculatorViewModel(
             calculation = calculation,
             isBasalAppliedToday = basalToday,
             lastBasalTimeLabel = basalLabel,
-            hypoTimerEndEpochMillis = activeHypoEnd
+            hypoTimerEndEpochMillis = activeHypoEnd,
+            pendingSplitDose = activePendingSplit
         )
     }.stateIn(
         scope = viewModelScope,
@@ -246,7 +261,14 @@ class CalculatorViewModel(
             } else {
                 current.selectedMeals + SelectedMeal(preset = meal, portionSize = PortionSize.MEDIUM)
             }
-            current.copy(selectedMeals = updated)
+            val stillHasHighFat = updated.any { it.preset.isHighFat } ||
+                current.selectedCatalogFoods.any { it.item.isHighFat }
+            val nextOverride = when {
+                !exists && meal.isHighFat -> null
+                exists && !stillHasHighFat && current.manualHighFatOverride == false -> null
+                else -> current.manualHighFatOverride
+            }
+            current.copy(selectedMeals = updated, manualHighFatOverride = nextOverride)
         }
     }
 
@@ -271,16 +293,31 @@ class CalculatorViewModel(
     }
 
     fun onAddCatalogFood(item: CommonFoodItem, quantity: Int) {
-        val safeQty = quantity.coerceIn(1, 10)
+        val safeQty = quantity.coerceIn(1, 20)
         draftInputs.update { current ->
             val filtered = current.selectedCatalogFoods.filterNot { it.item.id == item.id }
-            current.copy(selectedCatalogFoods = filtered + SelectedCatalogFood(item, safeQty))
+            val nextOverride = if (item.isHighFat) null else current.manualHighFatOverride
+            current.copy(
+                selectedCatalogFoods = filtered + SelectedCatalogFood(item, safeQty),
+                manualHighFatOverride = nextOverride
+            )
         }
     }
 
     fun onRemoveCatalogFood(itemId: String) {
         draftInputs.update { current ->
-            current.copy(selectedCatalogFoods = current.selectedCatalogFoods.filterNot { it.item.id == itemId })
+            val updatedCatalog = current.selectedCatalogFoods.filterNot { it.item.id == itemId }
+            val stillHasHighFat = current.selectedMeals.any { it.preset.isHighFat } ||
+                updatedCatalog.any { it.item.isHighFat }
+            val nextOverride = if (!stillHasHighFat && current.manualHighFatOverride == false) {
+                null
+            } else {
+                current.manualHighFatOverride
+            }
+            current.copy(
+                selectedCatalogFoods = updatedCatalog,
+                manualHighFatOverride = nextOverride
+            )
         }
     }
 
@@ -293,6 +330,14 @@ class CalculatorViewModel(
 
     fun onToggleExercise(enabled: Boolean) {
         draftInputs.update { it.copy(isExercisePlanned = enabled) }
+    }
+
+    fun onToggleHighFatMeal(enabled: Boolean) {
+        val currentHasHighFat = uiState.value.hasHighFatFoodSelected
+        draftInputs.update {
+            val nextOverride = if (enabled == currentHasHighFat) null else enabled
+            it.copy(manualHighFatOverride = nextOverride)
+        }
     }
 
     fun onToggleVoiceMute() {
@@ -332,20 +377,7 @@ class CalculatorViewModel(
         val result = state.calculation
         if (result !is BolusCalculationResult.SuggestedDose) return
 
-        val mealText = buildList {
-            state.selectedMeals.forEach { selected ->
-                add("${selected.preset.emoji} ${selected.preset.name} (${selected.portionSize.label})")
-            }
-            if (state.selectedQuickExtra != QuickExtraOption.NONE) {
-                add("${state.selectedQuickExtra.emoji} Extra: ${state.selectedQuickExtra.title}")
-            }
-            state.selectedCatalogFoods.forEach { food ->
-                add("${food.item.emoji} ${food.displayLabel} (${food.totalCarbsGrams}g)")
-            }
-            if (state.manualExtraUnits > 0.0) {
-                add("Ajuste +${UnitsFormatter.format(state.manualExtraUnits)} U")
-            }
-        }.ifEmpty { listOf("Solo corrección") }.joinToString(", ")
+        val mealText = buildMealSummary(state)
 
         val now = clockMillis()
         val recordId = generateUniqueDoseId(now)
@@ -391,6 +423,149 @@ class CalculatorViewModel(
                 )
             )
         }
+    }
+
+    fun onRegisterSplitFirstDose() {
+        val state = uiState.value
+        val result = state.calculation
+        if (result !is BolusCalculationResult.SuggestedDose) return
+        val split = result.splitDosePlan ?: return
+        if (!split.isSplittable) return
+
+        val mealText = buildMealSummary(state)
+        val now = clockMillis()
+        val recordId = generateUniqueDoseId(now)
+        val triggerAtMillis = now + SPLIT_DOSE_DELAY_MILLIS
+        val record = DoseRecord(
+            id = recordId,
+            timestampEpochMillis = now,
+            glucoseMgDl = result.glucoseMgDl,
+            mealSummary = mealText,
+            correctionUnits = result.rawCorrectionUnits,
+            mealUnits = result.rawMealUnits,
+            appliedUnits = split.firstDoseUnits,
+            hadExerciseAdjustment = state.isExercisePlanned,
+            note = "Comida grasa · 1.ª mitad (faltan ${UnitsFormatter.format(split.secondDoseUnits)} U en 1 h 30 min)",
+            glucoseTrend = state.selectedTrend
+        )
+        val pending = PendingSplitDose(
+            triggerAtEpochMillis = triggerAtMillis,
+            remainingUnits = split.secondDoseUnits,
+            mealSummary = mealText
+        )
+        val draftSnapshot = draftInputs.value
+
+        viewModelScope.launch {
+            doseHistoryRepository.addRecord(record)
+            doseHistoryRepository.setPendingSplitDose(pending)
+            reminderScheduler.scheduleSplitDoseReminder(
+                triggerAtEpochMillis = triggerAtMillis,
+                remainingUnits = pending.remainingUnits,
+                mealSummary = pending.mealSummary
+            )
+            lastRegisteredSnapshot = LastRegisteredSnapshot(
+                recordId = record.id,
+                previousDraft = draftSnapshot,
+                scheduledPostDoseReminder = false,
+                scheduledSplitDose = true
+            )
+            draftInputs.value = DraftInputs()
+            _effects.emit(
+                CalculatorEffect.ShowUndoableSave(
+                    message = "1.ª mitad guardada (${UnitsFormatter.format(split.firstDoseUnits)} U) · Te aviso en 1 h 30 min para la 2.ª (${UnitsFormatter.format(split.secondDoseUnits)} U)",
+                    recordId = record.id
+                )
+            )
+        }
+    }
+
+    fun onCompleteSplitSecondDose(glucoseInput: String?) {
+        val state = uiState.value
+        val pending = state.pendingSplitDose ?: return
+        val trimmedGlucose = glucoseInput?.trim().orEmpty()
+
+        if (trimmedGlucose.isEmpty()) {
+            viewModelScope.launch {
+                doseHistoryRepository.setPendingSplitDose(null)
+                reminderScheduler.cancelSplitDoseReminder()
+                _effects.emit(
+                    CalculatorEffect.ShowMessage(
+                        "¡Listo! 2.ª mitad (${UnitsFormatter.format(pending.remainingUnits)} U) marcada como aplicada"
+                    )
+                )
+            }
+            return
+        }
+
+        val parsedGlucose = trimmedGlucose.toIntOrNull()
+        if (parsedGlucose == null ||
+            parsedGlucose !in CalculateBolusUseCase.MIN_VALID_GLUCOSE..CalculateBolusUseCase.MAX_VALID_GLUCOSE
+        ) {
+            return
+        }
+
+        val now = clockMillis()
+        val recordId = generateUniqueDoseId(now)
+        val record = DoseRecord(
+            id = recordId,
+            timestampEpochMillis = now,
+            glucoseMgDl = parsedGlucose,
+            mealSummary = "2.ª mitad · ${pending.mealSummary}",
+            correctionUnits = 0.0,
+            mealUnits = pending.remainingUnits,
+            appliedUnits = pending.remainingUnits,
+            hadExerciseAdjustment = false,
+            note = "Comida grasa · 2.ª mitad (1 h 30 min)"
+        )
+        val shouldSchedulePostDose = state.parameters.postMealReminderEnabled && record.appliedUnits > 0.0
+
+        viewModelScope.launch {
+            doseHistoryRepository.addRecord(record)
+            doseHistoryRepository.setPendingSplitDose(null)
+            reminderScheduler.cancelSplitDoseReminder()
+            if (shouldSchedulePostDose) {
+                reminderScheduler.schedulePostDoseReminder(delayMinutes = 120)
+            }
+            lastRegisteredSnapshot = LastRegisteredSnapshot(
+                recordId = record.id,
+                previousDraft = null,
+                scheduledPostDoseReminder = shouldSchedulePostDose,
+                scheduledSplitDose = false,
+                restoredPendingSplit = pending
+            )
+            val reminderNote = if (shouldSchedulePostDose) " · Te aviso en 2 hs" else ""
+            _effects.emit(
+                CalculatorEffect.ShowUndoableSave(
+                    message = "2.ª mitad guardada (${UnitsFormatter.format(record.appliedUnits)} ${UnitsFormatter.unitWord(record.appliedUnits)})$reminderNote",
+                    recordId = record.id
+                )
+            )
+        }
+    }
+
+    fun onDismissPendingSplitDose() {
+        viewModelScope.launch {
+            doseHistoryRepository.setPendingSplitDose(null)
+            reminderScheduler.cancelSplitDoseReminder()
+            _effects.emit(CalculatorEffect.ShowMessage("Recordatorio de 2.ª mitad cancelado"))
+        }
+    }
+
+    private fun buildMealSummary(state: CalculatorUiState): String {
+        return buildList {
+            state.selectedMeals.forEach { selected ->
+                add("${selected.preset.emoji} ${selected.preset.name} (${selected.portionSize.label})")
+            }
+            if (state.selectedQuickExtra != QuickExtraOption.NONE) {
+                add("${state.selectedQuickExtra.emoji} Extra: ${state.selectedQuickExtra.title}")
+            }
+            state.selectedCatalogFoods.forEach { food ->
+                add("${food.item.emoji} ${food.displayLabel} (${UnitsFormatter.format(food.totalCarbsGrams)}g)")
+            }
+            if (state.manualExtraUnits > 0.0) {
+                add("Ajuste +${UnitsFormatter.format(state.manualExtraUnits)} U")
+            }
+        }.ifEmpty { listOf("Solo corrección") }.joinToString(", ")
     }
 
     fun onRegisterHypoglycemia(startFifteenMinTimer: Boolean) {
@@ -466,7 +641,23 @@ class CalculatorViewModel(
             if (snapshot.scheduledPostDoseReminder) {
                 reminderScheduler.cancelPostDoseReminder()
             }
-            draftInputs.value = snapshot.previousDraft
+            if (snapshot.scheduledSplitDose) {
+                doseHistoryRepository.setPendingSplitDose(null)
+                reminderScheduler.cancelSplitDoseReminder()
+            }
+            snapshot.restoredPendingSplit?.let { restored ->
+                doseHistoryRepository.setPendingSplitDose(restored)
+                if (restored.triggerAtEpochMillis > clockMillis()) {
+                    reminderScheduler.scheduleSplitDoseReminder(
+                        triggerAtEpochMillis = restored.triggerAtEpochMillis,
+                        remainingUnits = restored.remainingUnits,
+                        mealSummary = restored.mealSummary
+                    )
+                }
+            }
+            snapshot.previousDraft?.let { previous ->
+                draftInputs.value = previous
+            }
             _effects.emit(CalculatorEffect.ShowMessage("Registro deshecho"))
         }
     }
@@ -498,5 +689,7 @@ class CalculatorViewModel(
     private companion object {
         val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         const val HYPO_RECHECK_DELAY_MILLIS = 15 * 60_000L
+        const val SPLIT_DOSE_DELAY_MILLIS = 90 * 60_000L
+        const val SPLIT_DOSE_STALE_WINDOW_MILLIS = 6 * 60 * 60_000L
     }
 }

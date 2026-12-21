@@ -1,6 +1,7 @@
 package com.monogluco.app.domain.repository
 
 import com.monogluco.app.domain.model.DoseRecord
+import com.monogluco.app.domain.model.PendingSplitDose
 import kotlinx.coroutines.flow.Flow
 
 interface DoseHistoryRepository {
@@ -14,4 +15,6 @@ interface DoseHistoryRepository {
     suspend fun clearBasalToday()
     fun observeHypoTimerEndMillis(): Flow<Long?>
     suspend fun setHypoTimerEndMillis(epochMillis: Long?)
+    fun observePendingSplitDose(): Flow<PendingSplitDose?>
+    suspend fun setPendingSplitDose(pending: PendingSplitDose?)
 }
