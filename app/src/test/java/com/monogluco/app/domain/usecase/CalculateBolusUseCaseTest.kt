@@ -263,8 +263,8 @@ class CalculateBolusUseCaseTest {
     @Test
     fun `meal presets provide concrete everyday examples for small medium and large portions`() {
         val pizza = DefaultMeals.list.first { it.id == "meal_pizza" }
-        assertEquals("1 porción y media", pizza.exampleFor(PortionSize.SMALL))
-        assertEquals("2 porciones normales", pizza.exampleFor(PortionSize.MEDIUM))
+        assertEquals("1 porción común o 2 a la piedra", pizza.exampleFor(PortionSize.SMALL))
+        assertEquals("2 porciones de pizza común", pizza.exampleFor(PortionSize.MEDIUM))
         assertEquals("3 porciones", pizza.exampleFor(PortionSize.LARGE))
 
         val custom = MealPreset(id = "custom_1", name = "Arroz", emoji = "🍚", carbsGrams = 45)
@@ -496,5 +496,65 @@ class CalculateBolusUseCaseTest {
         ) as BolusCalculationResult.HypoglycemiaAlert
         assertEquals(GlucoseTrend.RISING, hypoRising.glucoseTrend)
         assertTrue(hypoRising.monkeyMessage.contains("empezó a subir"))
+    }
+
+    @Test
+    fun `high fat meal splits bolus 50-50 according to pen step`() {
+        val twoUnits = useCase(
+            glucoseInput = "220",
+            selectedMeals = emptyList(),
+            isHighFatMeal = true,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+        val plan2 = twoUnits.splitDosePlan!!
+        assertTrue(twoUnits.isHighFatMeal)
+        assertEquals(1.0, plan2.firstDoseUnits, 0.001)
+        assertEquals(1.0, plan2.secondDoseUnits, 0.001)
+        assertEquals(15, plan2.preMealMinutes)
+        assertEquals(90, plan2.secondDoseDelayMinutes)
+        assertTrue(plan2.isSplittable)
+        assertTrue(twoUnits.monkeyMessage.contains("15 min antes"))
+        assertTrue(twoUnits.monkeyMessage.contains("1 h 30 min"))
+
+        val threeUnits = useCase(
+            glucoseInput = "255",
+            selectedMeals = emptyList(),
+            isHighFatMeal = true,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+        val plan3 = threeUnits.splitDosePlan!!
+        assertEquals(2.0, plan3.firstDoseUnits, 0.001)
+        assertEquals(1.0, plan3.secondDoseUnits, 0.001)
+        assertTrue(plan3.isSplittable)
+
+        val oneUnitWholePen = useCase(
+            glucoseInput = "185",
+            selectedMeals = emptyList(),
+            isHighFatMeal = true,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+        val plan1Whole = oneUnitWholePen.splitDosePlan!!
+        assertEquals(1.0, plan1Whole.firstDoseUnits, 0.001)
+        assertEquals(0.0, plan1Whole.secondDoseUnits, 0.001)
+        assertFalse(plan1Whole.isSplittable)
+
+        val oneUnitHalfPen = useCase(
+            glucoseInput = "185",
+            selectedMeals = emptyList(),
+            isHighFatMeal = true,
+            params = defaultParams.copy(penStepUnits = PenStep.HALF_UNIT)
+        ) as BolusCalculationResult.SuggestedDose
+        val plan1Half = oneUnitHalfPen.splitDosePlan!!
+        assertEquals(0.5, plan1Half.firstDoseUnits, 0.001)
+        assertEquals(0.5, plan1Half.secondDoseUnits, 0.001)
+        assertTrue(plan1Half.isSplittable)
+
+        val zeroUnits = useCase(
+            glucoseInput = "120",
+            selectedMeals = emptyList(),
+            isHighFatMeal = true,
+            params = defaultParams
+        ) as BolusCalculationResult.SuggestedDose
+        assertEquals(null, zeroUnits.splitDosePlan)
     }
 }

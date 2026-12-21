@@ -68,7 +68,8 @@ class MealsViewModelTest {
             carbsGrams = 30,
             smallExample = " 1 porción ",
             mediumExample = " 2 porciones ",
-            largeExample = " 3 porciones "
+            largeExample = " 3 porciones ",
+            isHighFat = true
         )
         advanceUntilIdle()
 
@@ -79,6 +80,8 @@ class MealsViewModelTest {
         assertEquals(0.0, saved.insulinUnits, 0.001)
         assertEquals(30, saved.carbsGrams)
         assertEquals("1 porción", saved.smallExample)
+        assertTrue(saved.isHighFat)
+        assertTrue(DefaultMeals.list.first { it.id == "meal_pizza" }.isHighFat)
 
         collectJob.cancel()
     }

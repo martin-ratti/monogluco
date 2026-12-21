@@ -8,6 +8,7 @@ import com.monogluco.app.domain.model.DoseRecord
 import com.monogluco.app.domain.model.GlucoseTrend
 import com.monogluco.app.domain.model.InsulinParameters
 import com.monogluco.app.domain.model.MealPreset
+import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.repository.DoseHistoryRepository
 import com.monogluco.app.domain.repository.MealPresetRepository
 import com.monogluco.app.domain.repository.ReminderScheduler
@@ -80,13 +81,14 @@ class CalculatorViewModelTest {
         advanceUntilIdle()
 
         val suggested = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
-        assertEquals(4.0, suggested.suggestedUnits, 0.001)
+        // 220 mg/dL (2 U) + papas 40g / 15g (2.67 U) = 4.67 U -> redondeado a 5 U
+        assertEquals(5.0, suggested.suggestedUnits, 0.001)
 
         viewModel.onRegisterDose()
         advanceUntilIdle()
 
         assertEquals(1, historyRepo.records.value.size)
-        assertEquals(4.0, historyRepo.records.value.first().appliedUnits, 0.001)
+        assertEquals(5.0, historyRepo.records.value.first().appliedUnits, 0.001)
         assertEquals("", viewModel.uiState.value.glucoseInput)
         // Por defecto activeInsulinEnabled = false -> no descuenta insulina activa
         assertEquals(0.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
@@ -95,7 +97,7 @@ class CalculatorViewModelTest {
         // Si el usuario la habilita en Ajustes, entonces sí calcula insulina activa
         settingsRepo.updateParameters(settingsRepo.state.value.copy(activeInsulinEnabled = true))
         advanceUntilIdle()
-        assertEquals(4.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
+        assertEquals(5.0, viewModel.uiState.value.activeInsulinUnits, 0.01)
 
         collectJob.cancel()
     }
@@ -161,15 +163,15 @@ class CalculatorViewModelTest {
             viewModel.uiState.collect {}
         }
 
-        // En rango (120 mg/dL) + 3 empanadas (60g / 15g = 4 U)
+        // En rango (120 mg/dL) + 3 masas de empanada (3 * 13.5g = 40.5g / 15g = 2.7 U -> 3 U)
         viewModel.onGlucoseChanged("120")
         val empanada = CommonFoodsCatalog.all.first { it.id == "cf_empanada" }
         viewModel.onAddCatalogFood(empanada, 3)
         advanceUntilIdle()
 
         val suggested = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
-        assertEquals(4.0, suggested.suggestedUnits, 0.001)
-        assertTrue(suggested.monkeyMessage.contains("3x Empanada"))
+        assertEquals(3.0, suggested.suggestedUnits, 0.001)
+        assertTrue(suggested.monkeyMessage.contains("3x Masa de empanada"))
 
         collectJob.cancel()
     }
@@ -394,6 +396,169 @@ class CalculatorViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `high-fat split dose flow registers first half, supports undo, completes and dismisses`() = runTest {
+        val historyRepo = FakeDoseHistoryRepository()
+        val scheduler = FakeReminderScheduler()
+        val now = 1_765_100_000_000L
+
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(InsulinParameters(postMealReminderEnabled = true)),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = scheduler,
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { now },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        val asado = CommonFoodsCatalog.all.first { it.id == "cf_carne_asado" }
+        viewModel.onGlucoseChanged("220")
+        viewModel.onAddCatalogFood(asado, 1)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasHighFatFoodSelected)
+
+        viewModel.onToggleHighFatMeal(true)
+        advanceUntilIdle()
+        val suggested = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
+        assertEquals(2.0, suggested.suggestedUnits, 0.001)
+        assertEquals(1.0, suggested.splitDosePlan!!.firstDoseUnits, 0.001)
+        assertEquals(1.0, suggested.splitDosePlan!!.secondDoseUnits, 0.001)
+
+        viewModel.onRegisterSplitFirstDose()
+        advanceUntilIdle()
+
+        val firstRecord = historyRepo.records.value.single()
+        assertEquals(1.0, firstRecord.appliedUnits, 0.001)
+        assertEquals(null, scheduler.lastPostDoseDelayMinutes)
+        assertEquals(now + 90 * 60_000L, scheduler.lastSplitTriggerAtMillis)
+        assertEquals(1.0, scheduler.lastSplitRemainingUnits!!, 0.001)
+        assertEquals(now + 90 * 60_000L, viewModel.uiState.value.pendingSplitDose?.triggerAtEpochMillis)
+
+        // Deshacer cancela alarma, limpia pendiente y restaura borrador
+        viewModel.onUndoLastDose(firstRecord.id)
+        advanceUntilIdle()
+        assertTrue(historyRepo.records.value.isEmpty())
+        assertEquals(null, scheduler.lastSplitTriggerAtMillis)
+        assertEquals(null, viewModel.uiState.value.pendingSplitDose)
+        assertEquals("220", viewModel.uiState.value.glucoseInput)
+        assertTrue(viewModel.uiState.value.isHighFatMeal)
+
+        // Volver a registrar y completar 2.ª mitad con glucemia
+        viewModel.onRegisterSplitFirstDose()
+        advanceUntilIdle()
+        viewModel.onCompleteSplitSecondDose("160")
+        advanceUntilIdle()
+
+        assertEquals(2, historyRepo.records.value.size)
+        val secondRecord = historyRepo.records.value.first()
+        assertEquals(160, secondRecord.glucoseMgDl)
+        assertEquals(1.0, secondRecord.appliedUnits, 0.001)
+        assertEquals(null, viewModel.uiState.value.pendingSplitDose)
+        assertEquals(null, scheduler.lastSplitTriggerAtMillis)
+        assertEquals(120, scheduler.lastPostDoseDelayMinutes)
+
+        // Completar sin medir limpia pendiente sin crear registro con glucemia 0
+        viewModel.onGlucoseChanged("220")
+        viewModel.onToggleHighFatMeal(true)
+        advanceUntilIdle()
+        viewModel.onRegisterSplitFirstDose()
+        advanceUntilIdle()
+        val countBeforeWithoutGlucose = historyRepo.records.value.size
+        viewModel.onCompleteSplitSecondDose(null)
+        advanceUntilIdle()
+        assertEquals(countBeforeWithoutGlucose, historyRepo.records.value.size)
+        assertEquals(null, viewModel.uiState.value.pendingSplitDose)
+
+        // Descartar limpia pendiente y cancela alarma
+        viewModel.onGlucoseChanged("220")
+        viewModel.onToggleHighFatMeal(true)
+        advanceUntilIdle()
+        viewModel.onRegisterSplitFirstDose()
+        advanceUntilIdle()
+        viewModel.onDismissPendingSplitDose()
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.pendingSplitDose)
+        assertEquals(null, scheduler.lastSplitTriggerAtMillis)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `high-fat meal preset and catalog foods auto-activate split bolus and allow manual override`() = runTest {
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = FakeDoseHistoryRepository(),
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { 1_765_100_000_000L },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        val pizza = DefaultMeals.list.first { it.id == "meal_pizza" }
+        viewModel.onGlucoseChanged("120")
+        viewModel.onToggleMeal(pizza)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.hasHighFatFoodSelected)
+        assertTrue(viewModel.uiState.value.isHighFatMeal)
+        val pizzaCalc = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
+        assertTrue(pizzaCalc.splitDosePlan!!.isSplittable)
+
+        // Apagar manualmente el switch mientras Pizza sigue seleccionada
+        viewModel.onToggleHighFatMeal(false)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasHighFatFoodSelected)
+        assertFalse(viewModel.uiState.value.isHighFatMeal)
+        val pizzaOverridden = viewModel.uiState.value.calculation as BolusCalculationResult.SuggestedDose
+        assertEquals(null, pizzaOverridden.splitDosePlan)
+
+        // Quitar Pizza vuelve al estado automático (false)
+        viewModel.onToggleMeal(pizza)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.hasHighFatFoodSelected)
+        assertFalse(viewModel.uiState.value.isHighFatMeal)
+
+        // Agregar Bizcochito desde el catálogo activa automáticamente comida grasa
+        val bizcochito = CommonFoodsCatalog.all.first { it.id == "cf_bizcochito" }
+        viewModel.onAddCatalogFood(bizcochito, 2)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasHighFatFoodSelected)
+        assertTrue(viewModel.uiState.value.isHighFatMeal)
+
+        // Reset limpia todo
+        viewModel.onResetDraft()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isHighFatMeal)
+
+        // Encender manualmente sin comidas grasas y limpiar con reset
+        viewModel.onToggleHighFatMeal(true)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.hasHighFatFoodSelected)
+        assertTrue(viewModel.uiState.value.isHighFatMeal)
+
+        viewModel.onResetDraft()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isHighFatMeal)
+
+        collectJob.cancel()
+    }
 }
 
 internal class FakeSettingsRepository(
@@ -412,6 +577,9 @@ internal class FakeReminderScheduler : ReminderScheduler {
     var lastBasalMinute: Int? = null
     var lastPostDoseDelayMinutes: Int? = null
     var lastHypoTriggerAtMillis: Long? = null
+    var lastSplitTriggerAtMillis: Long? = null
+    var lastSplitRemainingUnits: Double? = null
+    var lastSplitMealSummary: String? = null
 
     override fun syncBasalDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
         lastBasalEnabled = enabled
@@ -433,6 +601,22 @@ internal class FakeReminderScheduler : ReminderScheduler {
 
     override fun cancelHypoRecheckReminder() {
         lastHypoTriggerAtMillis = null
+    }
+
+    override fun scheduleSplitDoseReminder(
+        triggerAtEpochMillis: Long,
+        remainingUnits: Double,
+        mealSummary: String
+    ) {
+        lastSplitTriggerAtMillis = triggerAtEpochMillis
+        lastSplitRemainingUnits = remainingUnits
+        lastSplitMealSummary = mealSummary
+    }
+
+    override fun cancelSplitDoseReminder() {
+        lastSplitTriggerAtMillis = null
+        lastSplitRemainingUnits = null
+        lastSplitMealSummary = null
     }
 }
 
@@ -459,6 +643,7 @@ internal class FakeDoseHistoryRepository : DoseHistoryRepository {
     val records = MutableStateFlow<List<DoseRecord>>(emptyList())
     private val lastBasal = MutableStateFlow<Long?>(null)
     private val hypoTimerEnd = MutableStateFlow<Long?>(null)
+    private val pendingSplitDose = MutableStateFlow<PendingSplitDose?>(null)
 
     override fun observeHistory(): Flow<List<DoseRecord>> = records
     override suspend fun addRecord(record: DoseRecord) {
@@ -483,6 +668,12 @@ internal class FakeDoseHistoryRepository : DoseHistoryRepository {
     override fun observeHypoTimerEndMillis(): Flow<Long?> = hypoTimerEnd
     override suspend fun setHypoTimerEndMillis(epochMillis: Long?) {
         hypoTimerEnd.value = epochMillis
+    }
+
+    override fun observePendingSplitDose(): Flow<PendingSplitDose?> = pendingSplitDose
+
+    override suspend fun setPendingSplitDose(pending: PendingSplitDose?) {
+        pendingSplitDose.value = pending
     }
 }
 
