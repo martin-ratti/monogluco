@@ -14,4 +14,13 @@ class UnitsFormatterTest {
         assertEquals("4", UnitsFormatter.formatCompact(4.0))
         assertEquals("3", UnitsFormatter.formatCompact(2.98))
     }
+
+    @Test
+    fun `appliedUnitsLabel keeps singular and plural Spanish agreement`() {
+        assertEquals("0 unidades aplicadas", UnitsFormatter.appliedUnitsLabel(0.0))
+        assertEquals("0.5 unidades aplicadas", UnitsFormatter.appliedUnitsLabel(0.5))
+        assertEquals("1 unidad aplicada", UnitsFormatter.appliedUnitsLabel(1.0))
+        assertEquals("1.5 unidades aplicadas", UnitsFormatter.appliedUnitsLabel(1.5))
+        assertEquals("2 unidades aplicadas", UnitsFormatter.appliedUnitsLabel(2.0))
+    }
 }

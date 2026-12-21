@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.monogluco.app.domain.repository.ReminderScheduler
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -43,10 +44,10 @@ class AlarmReminderScheduler(
             trigger = trigger.plusDays(1)
         }
 
-        manager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            trigger.toInstant().toEpochMilli(),
-            pendingIntent
+        scheduleWakeupAlarm(
+            manager = manager,
+            triggerAtMillis = trigger.toInstant().toEpochMilli(),
+            pendingIntent = pendingIntent
         )
     }
 
@@ -62,10 +63,10 @@ class AlarmReminderScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val triggerMillis = System.currentTimeMillis() + (delayMinutes.coerceAtLeast(1) * 60_000L)
-        manager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerMillis,
-            pendingIntent
+        scheduleWakeupAlarm(
+            manager = manager,
+            triggerAtMillis = triggerMillis,
+            pendingIntent = pendingIntent
         )
     }
 
@@ -95,10 +96,10 @@ class AlarmReminderScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val safeTrigger = maxOf(triggerAtEpochMillis, System.currentTimeMillis() + 5_000L)
-        manager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            safeTrigger,
-            pendingIntent
+        scheduleWakeupAlarm(
+            manager = manager,
+            triggerAtMillis = safeTrigger,
+            pendingIntent = pendingIntent
         )
     }
 
@@ -134,10 +135,10 @@ class AlarmReminderScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val safeTrigger = maxOf(triggerAtEpochMillis, System.currentTimeMillis() + 5_000L)
-        manager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            safeTrigger,
-            pendingIntent
+        scheduleWakeupAlarm(
+            manager = manager,
+            triggerAtMillis = safeTrigger,
+            pendingIntent = pendingIntent
         )
     }
 
@@ -153,6 +154,23 @@ class AlarmReminderScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         manager.cancel(pendingIntent)
+    }
+
+    private fun scheduleWakeupAlarm(
+        manager: AlarmManager,
+        triggerAtMillis: Long,
+        pendingIntent: PendingIntent
+    ) {
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+        if (canExact) {
+            try {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+                return
+            } catch (_: SecurityException) {
+                // Fallback seguro si el usuario revoca el permiso de alarmas exactas
+            }
+        }
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
     }
 
     private companion object {

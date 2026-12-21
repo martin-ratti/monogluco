@@ -36,6 +36,13 @@ object UnitsFormatter {
         return if (abs(units - 1.0) < 0.005) "unidad" else "unidades"
     }
 
+    fun appliedUnitsLabel(units: Double): String {
+        val formatted = format(units)
+        val unit = unitWord(units)
+        val participle = if (unit == "unidad") "aplicada" else "aplicadas"
+        return "$formatted $unit $participle"
+    }
+
     fun joinSpanishList(items: List<String>): String {
         val clean = items.map { it.trim() }.filter { it.isNotEmpty() }
         return when (clean.size) {
