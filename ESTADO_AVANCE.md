@@ -1,11 +1,17 @@
 # 📋 MonoGluco — Estado de Avance (Qué se hizo y qué falta)
 
-**Versión actual:** `v0.4.0` (Auditoría integral, SQLite, Regla de 15 min, Patrones/Gráfico y Mini-Widget)  
-**Última actualización:** 15/12/2026
+**Versión actual:** `v1.0.0-rc1` (Auditoría integral, reacciones de preocupación del monito, seguridad clínica reforzada y pulido final sin audios)  
+**Última actualización:** 23/12/2026
 
 ---
 
-## ✅ Qué ya está hecho (`v0.1.0` → `v0.4.0`)
+## ✅ Qué ya está hecho (`v0.1.0` → `v1.0.0-rc1`)
+
+### 00. Novedades de la versión `v1.0.0-rc1`
+- [x] **Reacciones de preocupación del monito relativas al rango:** Nuevos estados `HIGH_WORRIED` (`>= máximo + 50 mg/dL`) y `VERY_HIGH_WORRIED` (`>= máximo + 120 mg/dL`) con colores/mensajes coherentes en avatar, tarjeta de resultado, barra flotante y píldora de estado; además `HYPO_ALERT` comparte la carita muy preocupada (`monkey_very_worried.png`) para mayor claridad emocional.
+- [x] **Saludo personalizado y mejor experiencia de tipeo:** Saludo inicial y felicitaciones con el nombre configurado (`patientName`, opcional también en Onboarding); espera tranquila con 1 solo dígito (`1–9`) sin falsa alerta de error y chip compacto `"✕ Limpiar"` sin saltos de pantalla.
+- [x] **Seguridad clínica y resiliencia extra:** Barra flotante lleva al desglose también ante baja inminente; 2.ª mitad de comida grasa permite ajustar unidades con `-/+` y avisa si está cerca del mínimo; desmarcado de basal protegido con botón dedicado y `"Deshacer"`; corrección de `onToggleVoiceMute` con franjas horarias; resync de alarmas pendientes al abrir la app y permiso de notificaciones al registrar con aviso de 2 hs.
+- [x] **Pulido visual y 0 warnings:** `"Ver PDF"` unificado en rosa suave, `% en tu rango` coloreado según objetivo clínico (≥ 70% verde, 50–69% ámbar, < 50% rosa), versión visible al pie de Ajustes y eliminación del warning de `Locale` deprecado.
 
 ### 0. Novedades de la versión `v0.4.0`
 - [x] **Seguridad clínica reforzada:** IOB descuenta únicamente de la corrección (nunca de carbohidratos nuevos), redondeo simétrico `.5` hacia arriba, validación unificada de `objetivo` dentro del rango normal, confirmación de dosis alta también desde el diálogo de ajustes/notas, paso respetado según lapicera (`1 U` / `0.5 U`) y consejo preventivo en rango normal-bajo con comida.

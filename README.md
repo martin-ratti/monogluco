@@ -4,7 +4,7 @@ Aplicación Android personal en **Kotlin + Jetpack Compose** diseñada para faci
 
 ---
 
-## ✨ Qué incluye esta versión (`v0.4.0`)
+## ✨ Qué incluye esta versión (`v1.0.0-rc1`)
 
 - **Configuración inicial (primer abrir) y Ajustes completos:** Rango de glucosa normal con mínimo y máximo (`80–150 mg/dL`), objetivo validado dentro del rango (`150 mg/dL`), sensibilidad (`1 U = 35 mg/dL`), ratio de carbohidratos (`1 U = 15 g`), paso de lapicera (`1 U` / `0.5 U`), **parámetros por franja horaria (Mañana / Tarde / Noche)** y **copia de seguridad local exportable/importable (.json)**.
 - **Calculadora guiada paso a paso:**
@@ -14,7 +14,7 @@ Aplicación Android personal en **Kotlin + Jetpack Compose** diseñada para faci
 - **Protecciones de seguridad y Regla de los 15 minutos:** Alerta de hipoglucemia (`0 U`) con ejemplos visuales de **15 g de rescate**, registro de bajas en el historial y **temporizador + alarma a los 15 minutos** para re-controlarse; freno anti-error de tipeo (`< 20` o `> 600 mg/dL`), confirmación obligatoria de dosis alta, candado en Ajustes y confirmación antes de borrar.
 - **Historial en SQLite, gráfico, patrones y reporte médico:** Sin límite de 500 registros, filtros `7 días / 30 días / Todo`, **gráfico liviano de evolución**, **patrones por momento del día (Madrugada / Mañana / Tarde / Noche)**, edición de controles, deshacer borrado y exportación en 1 toque a **PDF médico** y **CSV** compatible con Excel.
 - **Recordatorios locales resilientes y Mini-Widget:** Aviso diario configurable con **hora y minutos** para insulina lenta (con botón **"✓ Ya me la puse"** desde la notificación y reprogramación automática tras reiniciar el celular), aviso opcional a las **2 horas post-aplicación**, aviso a los **15 minutos tras hipoglucemia** y **widget rosa en pantalla de inicio** (Claro/Oscuro).
-- **Avatar masculino del monito:** 7 expresiones congruentes con el cálculo y los mensajes (preparado para incorporar audios pregrabados con tu voz real en la próxima iteración).
+- **Avatar masculino del monito:** 9 estados emocionales congruentes con el cálculo y los mensajes (incluyendo expresiones de preocupación moderada y muy preocupado para glucemia alta o baja), preparado para incorporar audios pregrabados con tu voz real en la próxima iteración.
 
 ---
 
