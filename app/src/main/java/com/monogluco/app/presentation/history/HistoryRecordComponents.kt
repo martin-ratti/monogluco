@@ -307,7 +307,7 @@ internal val DATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPatter
 internal val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 
-internal val DAY_GROUP_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE dd/MM", Locale("es", "AR"))
+internal val DAY_GROUP_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE dd/MM", Locale.forLanguageTag("es-AR"))
 
 internal fun formatDayGroupHeader(day: java.time.LocalDate, zone: ZoneId): String {
     val today = java.time.LocalDate.now(zone)

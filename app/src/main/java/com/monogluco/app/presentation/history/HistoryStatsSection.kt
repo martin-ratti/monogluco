@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -182,10 +183,15 @@ internal fun HistoryStatsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
+                    val tirColor = when {
+                        stats.inRangePercent >= 70 -> safe.accent
+                        stats.inRangePercent >= 50 -> warning.accent
+                        else -> high.accent
+                    }
                     Text(
                         text = "${stats.inRangePercent}% en tu rango",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = safe.accent
+                        color = tirColor
                     )
                     Text(
                         text = "Rango configurado: $normalMin–$normalMax mg/dL",
@@ -347,7 +353,11 @@ internal fun HistoryStatsCard(
                         onClick = onOpenPdf,
                         enabled = !isExporting,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))

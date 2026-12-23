@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,10 +53,13 @@ fun OnboardingScreen(
         targetGlucose: Int,
         sensitivityFactor: Int,
         carbRatio: Int,
-        penStep: PenStep
+        penStep: PenStep,
+        patientName: String
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    var patientNameText by rememberSaveable { mutableStateOf(initialParameters.patientName) }
     var minNormalText by rememberSaveable { mutableStateOf(initialParameters.normalRangeMinMgDl.toString()) }
     var maxNormalText by rememberSaveable { mutableStateOf(initialParameters.normalRangeMaxMgDl.toString()) }
     var targetText by rememberSaveable { mutableStateOf(initialParameters.targetGlucoseMgDl.toString()) }
@@ -119,7 +125,15 @@ fun OnboardingScreen(
                                 isf != null &&
                                 carbRatio != null
                             ) {
-                                onComplete(minNormal, maxNormal, target, isf, carbRatio, selectedPenStep)
+                                onComplete(
+                                    minNormal,
+                                    maxNormal,
+                                    target,
+                                    isf,
+                                    carbRatio,
+                                    selectedPenStep,
+                                    patientNameText
+                                )
                             }
                         },
                         enabled = validationError == null,
@@ -165,6 +179,35 @@ fun OnboardingScreen(
                 showVoiceControl = false
             )
 
+            // Nombre opcional para saludo y reporte PDF
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "¿Cómo te llamás? (opcional)",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    OutlinedTextField(
+                        value = patientNameText,
+                        onValueChange = { patientNameText = it.take(60) },
+                        placeholder = { Text("Ej: Sofía") },
+                        supportingText = { Text("Para que el monito te salude y salga en el reporte PDF") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             // Rango de glucosa normal en sangre
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -197,7 +240,10 @@ fun OnboardingScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = fieldColors,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -208,7 +254,10 @@ fun OnboardingScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = fieldColors,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -240,7 +289,10 @@ fun OnboardingScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -253,7 +305,10 @@ fun OnboardingScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -266,7 +321,11 @@ fun OnboardingScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         modifier = Modifier.fillMaxWidth()
                     )
 

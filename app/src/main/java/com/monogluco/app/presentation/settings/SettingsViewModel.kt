@@ -78,7 +78,8 @@ class SettingsViewModel(
         targetGlucose: Int,
         sensitivityFactor: Int,
         carbRatio: Int,
-        penStep: PenStep
+        penStep: PenStep,
+        patientName: String = ""
     ) {
         val current = loadedParameters.value ?: parameters.value
         val safeMin = normalRangeMin.coerceIn(
@@ -98,6 +99,7 @@ class SettingsViewModel(
             InsulinParameterValidator.MIN_CARB_RATIO,
             InsulinParameterValidator.MAX_CARB_RATIO
         )
+        val cleanedName = patientName.trim().take(60)
         val sanitized = current.copy(
             normalRangeMinMgDl = safeMin,
             normalRangeMaxMgDl = safeMax,
@@ -111,6 +113,7 @@ class SettingsViewModel(
             nightIsf = safeIsf,
             nightCarbRatio = safeCarb,
             penStepUnits = penStep,
+            patientName = cleanedName.ifEmpty { current.patientName },
             hasCompletedOnboarding = true
         )
         viewModelScope.launch {
