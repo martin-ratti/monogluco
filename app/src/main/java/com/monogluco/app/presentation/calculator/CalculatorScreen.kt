@@ -98,6 +98,18 @@ fun CalculatorScreen(
         onResult = { /* Se registra igualmente el temporizador local en pantalla */ }
     )
 
+    fun requestNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onTimeTick()
     }
@@ -122,6 +134,16 @@ fun CalculatorScreen(
                         )
                         if (result == SnackbarResult.ActionPerformed) {
                             viewModel.onUndoLastDose(effect.recordId)
+                        }
+                    }
+                    is CalculatorEffect.ShowUndoableBasalClear -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Se desmarcó la insulina lenta de hoy",
+                            actionLabel = "Deshacer",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.onUndoClearBasal(effect.previousTimestampMillis)
                         }
                     }
                 }
@@ -178,9 +200,10 @@ fun CalculatorScreen(
                     SplitDoseCountdownBanner(
                         pending = pending,
                         normalRangeMinMgDl = state.parameters.normalRangeMinMgDl,
-                        onCompleteWithGlucose = { glucoseText ->
+                        penStepUnits = state.parameters.penStepUnits.stepUnits,
+                        onCompleteWithGlucose = { glucoseText, units ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            viewModel.onCompleteSplitSecondDose(glucoseText)
+                            viewModel.onCompleteSplitSecondDose(glucoseText, units)
                         },
                         onCompleteWithoutGlucose = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -250,34 +273,22 @@ fun CalculatorScreen(
                         onRegisterDose = { customUnits, note ->
                             focusManager.clearFocus()
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val applied = customUnits ?: suggestedResult?.suggestedUnits ?: 0.0
+                            if (state.parameters.postMealReminderEnabled && applied > 0.0) {
+                                requestNotificationsIfNeeded()
+                            }
                             viewModel.onRegisterDose(customUnits, note)
                         },
                         onRegisterSplitFirstDose = {
                             focusManager.clearFocus()
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (!granted) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
+                            requestNotificationsIfNeeded()
                             viewModel.onRegisterSplitFirstDose()
                         },
                         onRegisterHypoglycemia = { startTimer ->
                             focusManager.clearFocus()
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (startTimer && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (!granted) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
+                            if (startTimer) requestNotificationsIfNeeded()
                             viewModel.onRegisterHypoglycemia(startFifteenMinTimer = startTimer)
                         }
                     )
@@ -341,34 +352,22 @@ fun CalculatorScreen(
                             onRegisterDose = { customUnits, note ->
                                 focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val applied = customUnits ?: suggestedResult?.suggestedUnits ?: 0.0
+                                if (state.parameters.postMealReminderEnabled && applied > 0.0) {
+                                    requestNotificationsIfNeeded()
+                                }
                                 viewModel.onRegisterDose(customUnits, note)
                             },
                             onRegisterSplitFirstDose = {
                                 focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (!granted) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                }
+                                requestNotificationsIfNeeded()
                                 viewModel.onRegisterSplitFirstDose()
                             },
                             onRegisterHypoglycemia = { startTimer ->
                                 focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (startTimer && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (!granted) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                }
+                                if (startTimer) requestNotificationsIfNeeded()
                                 viewModel.onRegisterHypoglycemia(startFifteenMinTimer = startTimer)
                             }
                         )
@@ -398,7 +397,7 @@ fun CalculatorScreen(
                             }
                         },
                         onQuickRegister = {
-                            if (res.exceedsMaxSafeDose || res.splitDosePlan?.isSplittable == true) {
+                            if (res.exceedsMaxSafeDose || res.splitDosePlan?.isSplittable == true || res.isImpendingHypoglycemia) {
                                 scope.launch {
                                     scrollState.animateScrollTo(
                                         resultCardTopPx.roundToInt().coerceIn(0, scrollState.maxValue)
@@ -407,6 +406,9 @@ fun CalculatorScreen(
                             } else {
                                 focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (state.parameters.postMealReminderEnabled && res.suggestedUnits > 0.0) {
+                                    requestNotificationsIfNeeded()
+                                }
                                 viewModel.onRegisterDose(null, "")
                             }
                         }

@@ -82,4 +82,5 @@ data class CalculatorUiState(
 sealed interface CalculatorEffect {
     data class ShowMessage(val message: String) : CalculatorEffect
     data class ShowUndoableSave(val message: String, val recordId: String) : CalculatorEffect
+    data class ShowUndoableBasalClear(val previousTimestampMillis: Long) : CalculatorEffect
 }

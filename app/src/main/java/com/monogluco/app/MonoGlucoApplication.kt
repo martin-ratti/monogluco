@@ -25,12 +25,31 @@ class MonoGlucoApplication : Application() {
                         minute = params.basalReminderMinute
                     )
                 }
+                val now = System.currentTimeMillis()
                 val hypoEnd = container.doseHistoryRepository.observeHypoTimerEndMillis().first()
-                if (hypoEnd != null && hypoEnd <= System.currentTimeMillis()) {
-                    container.doseHistoryRepository.setHypoTimerEndMillis(null)
+                when {
+                    hypoEnd != null && hypoEnd <= now ->
+                        container.doseHistoryRepository.setHypoTimerEndMillis(null)
+                    hypoEnd != null ->
+                        container.reminderScheduler.scheduleHypoRecheckReminder(hypoEnd)
+                }
+                val pendingSplit = container.doseHistoryRepository.observePendingSplitDose().first()
+                when {
+                    pendingSplit != null && (now - pendingSplit.triggerAtEpochMillis) > SPLIT_DOSE_STALE_WINDOW_MILLIS ->
+                        container.doseHistoryRepository.setPendingSplitDose(null)
+                    pendingSplit != null && pendingSplit.triggerAtEpochMillis > now ->
+                        container.reminderScheduler.scheduleSplitDoseReminder(
+                            triggerAtEpochMillis = pendingSplit.triggerAtEpochMillis,
+                            remainingUnits = pendingSplit.remainingUnits,
+                            mealSummary = pendingSplit.mealSummary
+                        )
                 }
                 MonoGlucoWidgetUpdater.requestUpdate(this@MonoGlucoApplication)
             }
         }
+    }
+
+    private companion object {
+        const val SPLIT_DOSE_STALE_WINDOW_MILLIS = 6 * 60 * 60_000L
     }
 }

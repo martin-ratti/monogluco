@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -341,10 +342,10 @@ class CalculatorViewModel(
     }
 
     fun onToggleVoiceMute() {
-        val currentParams = uiState.value.parameters
         viewModelScope.launch {
-            val nextMuted = !currentParams.isVoiceMuted
-            settingsRepository.updateParameters(currentParams.copy(isVoiceMuted = nextMuted))
+            val baseParams = settingsRepository.observeParameters().first()
+            val nextMuted = !baseParams.isVoiceMuted
+            settingsRepository.updateParameters(baseParams.copy(isVoiceMuted = nextMuted))
             if (nextMuted) {
                 voicePlayer.stop()
             } else {
@@ -359,12 +360,24 @@ class CalculatorViewModel(
         val alreadyDone = uiState.value.isBasalAppliedToday
         viewModelScope.launch {
             if (alreadyDone) {
+                val previousTimestamp = doseHistoryRepository.observeLastBasalTimestamp().first()
                 doseHistoryRepository.clearBasalToday()
-                _effects.emit(CalculatorEffect.ShowMessage("Se desmarcó la insulina lenta de hoy"))
+                if (previousTimestamp != null) {
+                    _effects.emit(CalculatorEffect.ShowUndoableBasalClear(previousTimestamp))
+                } else {
+                    _effects.emit(CalculatorEffect.ShowMessage("Se desmarcó la insulina lenta de hoy"))
+                }
             } else {
                 doseHistoryRepository.markBasalAppliedToday(clockMillis())
                 _effects.emit(CalculatorEffect.ShowMessage("¡Listo! Insulina lenta de hoy registrada"))
             }
+        }
+    }
+
+    fun onUndoClearBasal(previousTimestampMillis: Long) {
+        viewModelScope.launch {
+            doseHistoryRepository.markBasalAppliedToday(previousTimestampMillis)
+            _effects.emit(CalculatorEffect.ShowMessage("Insulina lenta restaurada"))
         }
     }
 
@@ -479,7 +492,7 @@ class CalculatorViewModel(
         }
     }
 
-    fun onCompleteSplitSecondDose(glucoseInput: String?) {
+    fun onCompleteSplitSecondDose(glucoseInput: String?, customUnits: Double? = null) {
         val state = uiState.value
         val pending = state.pendingSplitDose ?: return
         val trimmedGlucose = glucoseInput?.trim().orEmpty()
@@ -504,6 +517,7 @@ class CalculatorViewModel(
             return
         }
 
+        val appliedSplitUnits = (customUnits ?: pending.remainingUnits).coerceIn(0.0, 60.0)
         val now = clockMillis()
         val recordId = generateUniqueDoseId(now)
         val record = DoseRecord(
@@ -512,8 +526,8 @@ class CalculatorViewModel(
             glucoseMgDl = parsedGlucose,
             mealSummary = "2.ª mitad · ${pending.mealSummary}",
             correctionUnits = 0.0,
-            mealUnits = pending.remainingUnits,
-            appliedUnits = pending.remainingUnits,
+            mealUnits = appliedSplitUnits,
+            appliedUnits = appliedSplitUnits,
             hadExerciseAdjustment = false,
             note = "Comida grasa · 2.ª mitad (1 h 30 min)"
         )

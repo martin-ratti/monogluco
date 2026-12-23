@@ -21,18 +21,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -41,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,9 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
 import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.usecase.UnitsFormatter
@@ -138,7 +145,8 @@ internal fun HypoCountdownBanner(
 internal fun SplitDoseCountdownBanner(
     pending: PendingSplitDose,
     normalRangeMinMgDl: Int,
-    onCompleteWithGlucose: (String) -> Unit,
+    penStepUnits: Double,
+    onCompleteWithGlucose: (String, Double) -> Unit,
     onCompleteWithoutGlucose: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -151,6 +159,7 @@ internal fun SplitDoseCountdownBanner(
     }
     var isExpanded by rememberSaveable(pending.triggerAtEpochMillis) { mutableStateOf(false) }
     var glucoseText by rememberSaveable(pending.triggerAtEpochMillis) { mutableStateOf("") }
+    var adjustedUnits by rememberSaveable(pending.triggerAtEpochMillis) { mutableDoubleStateOf(pending.remainingUnits) }
 
     LaunchedEffect(pending.triggerAtEpochMillis) {
         while (true) {
@@ -174,8 +183,11 @@ internal fun SplitDoseCountdownBanner(
         "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
     }
     val remainingUnitsText = UnitsFormatter.format(pending.remainingUnits)
+    val adjustedUnitsText = UnitsFormatter.format(adjustedUnits)
+    val stepLabel = UnitsFormatter.format(penStepUnits)
     val parsedGlucose = glucoseText.toIntOrNull()
     val isHypo = parsedGlucose != null && parsedGlucose in 20 until normalRangeMinMgDl
+    val isNearMin = parsedGlucose != null && parsedGlucose in normalRangeMinMgDl..(normalRangeMinMgDl + 15)
     val isOutOfRange = parsedGlucose != null && (parsedGlucose < 20 || parsedGlucose > 600)
     val canSaveWithGlucose = parsedGlucose != null && parsedGlucose in normalRangeMinMgDl..600
 
@@ -319,6 +331,30 @@ internal fun SplitDoseCountdownBanner(
                                     )
                                 }
                             }
+                        } else if (isNearMin) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = warning.container,
+                                border = BorderStroke(1.dp, warning.accent.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = warning.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Estás cerquita de tu mínimo ($normalRangeMinMgDl mg/dL). Evaluá si conviene esperar o reducir esta 2.ª mitad.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = warning.content
+                                    )
+                                }
+                            }
                         } else if (isOutOfRange) {
                             Text(
                                 text = "Ingresá un valor válido entre 20 y 600 mg/dL.",
@@ -326,17 +362,67 @@ internal fun SplitDoseCountdownBanner(
                                 color = danger.accent
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Unidades 2.ª mitad:",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FilledTonalIconButton(
+                                    onClick = { adjustedUnits = (adjustedUnits - penStepUnits).coerceAtLeast(0.0) },
+                                    enabled = adjustedUnits > 0.0,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(34.dp),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                ) {
+                                    Icon(
+                                        Icons.Default.Remove,
+                                        contentDescription = "Restar $stepLabel unidades",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "$adjustedUnitsText U",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(64.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                                FilledTonalIconButton(
+                                    onClick = { adjustedUnits = (adjustedUnits + penStepUnits).coerceAtMost(40.0) },
+                                    enabled = adjustedUnits < 40.0,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(34.dp),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "Sumar $stepLabel unidades",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                         Button(
                             onClick = {
                                 val submitted = glucoseText
+                                val unitsToSave = adjustedUnits
                                 hideKeyboardAndCollapse()
-                                onCompleteWithGlucose(submitted)
+                                onCompleteWithGlucose(submitted, unitsToSave)
                             },
                             enabled = canSaveWithGlucose,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Guardar 2.ª mitad ($remainingUnitsText U)")
+                            Text("Guardar 2.ª mitad ($adjustedUnitsText U)")
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -349,7 +435,7 @@ internal fun SplitDoseCountdownBanner(
                                     onCompleteWithoutGlucose()
                                 }
                             ) {
-                                Text("Ya me la puse (sin medir)")
+                                Text("Ya me la puse (sin registro)")
                             }
                             TextButton(
                                 onClick = {
@@ -436,7 +522,6 @@ internal fun BasalDailyCard(
 ) {
     if (isAppliedToday) {
         Surface(
-            onClick = onToggle,
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
             border = BorderStroke(1.dp, SafeGreen.copy(alpha = 0.4f))
@@ -444,7 +529,7 @@ internal fun BasalDailyCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -472,11 +557,17 @@ internal fun BasalDailyCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = "Desmarcar",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                )
+                TextButton(
+                    onClick = onToggle,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Desmarcar",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
             }
         }
     } else {
