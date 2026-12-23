@@ -258,7 +258,7 @@ internal fun CommonFoodSearchSheet(
                                 Text(
                                     text = "${UnitsFormatter.format(totalGrams)} g carbos → +${UnitsFormatter.formatCompact(totalUnits)} U",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                             Row(
@@ -269,12 +269,12 @@ internal fun CommonFoodSearchSheet(
                                     onClick = { if (quantity > 1) quantity-- },
                                     enabled = quantity > 1,
                                     shape = CircleShape,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(42.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.Remove,
                                         contentDescription = "Menos",
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 Text(
@@ -286,12 +286,12 @@ internal fun CommonFoodSearchSheet(
                                     onClick = { if (quantity < 20) quantity++ },
                                     enabled = quantity < 20,
                                     shape = CircleShape,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(42.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.Add,
                                         contentDescription = "Más",
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }

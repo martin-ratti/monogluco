@@ -64,6 +64,7 @@ import androidx.compose.foundation.shape.CircleShape
 import com.monogluco.app.domain.model.DayTimeSlot
 import com.monogluco.app.domain.model.PendingSplitDose
 import com.monogluco.app.domain.usecase.UnitsFormatter
+import com.monogluco.app.presentation.theme.LocalIsDarkTheme
 import com.monogluco.app.presentation.theme.SafeGreen
 import com.monogluco.app.presentation.theme.dangerStatusColors
 import com.monogluco.app.presentation.theme.warningStatusColors
@@ -152,6 +153,7 @@ internal fun SplitDoseCountdownBanner(
 ) {
     val warning = warningStatusColors()
     val danger = dangerStatusColors()
+    val isDark = LocalIsDarkTheme.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var remainingSeconds by remember(pending.triggerAtEpochMillis) {
@@ -255,7 +257,7 @@ internal fun SplitDoseCountdownBanner(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = warning.accent,
-                            contentColor = Color.White
+                            contentColor = if (isDark) Color(0xFF1A1115) else Color.White
                         )
                     ) {
                         Text(
@@ -376,7 +378,7 @@ internal fun SplitDoseCountdownBanner(
                                     onClick = { adjustedUnits = (adjustedUnits - penStepUnits).coerceAtLeast(0.0) },
                                     enabled = adjustedUnits > 0.0,
                                     shape = CircleShape,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(42.dp),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer
                                     )
@@ -384,7 +386,7 @@ internal fun SplitDoseCountdownBanner(
                                     Icon(
                                         Icons.Default.Remove,
                                         contentDescription = "Restar $stepLabel unidades",
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 Text(
@@ -398,7 +400,7 @@ internal fun SplitDoseCountdownBanner(
                                     onClick = { adjustedUnits = (adjustedUnits + penStepUnits).coerceAtMost(40.0) },
                                     enabled = adjustedUnits < 40.0,
                                     shape = CircleShape,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(42.dp),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer
                                     )
@@ -406,7 +408,7 @@ internal fun SplitDoseCountdownBanner(
                                     Icon(
                                         Icons.Default.Add,
                                         contentDescription = "Sumar $stepLabel unidades",
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }

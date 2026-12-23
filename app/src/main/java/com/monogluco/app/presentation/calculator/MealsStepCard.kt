@@ -194,7 +194,7 @@ internal fun MealsStepCard(
                                     Text(
                                         text = "${UnitsFormatter.format(food.totalCarbsGrams)} g carbos · +${UnitsFormatter.formatCompact(food.unitsFor(carbRatio))} U",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                                 IconButton(
@@ -447,7 +447,7 @@ internal fun MealTileCard(
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (meal.isHighFat) {
                         val warnColors = warningStatusColors()

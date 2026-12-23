@@ -51,6 +51,8 @@ import com.monogluco.app.domain.model.MonkeyMood
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.theme.CalmPlum
 import com.monogluco.app.presentation.theme.DangerRed
+import com.monogluco.app.presentation.theme.LocalIsDarkTheme
+import com.monogluco.app.presentation.theme.RoseBright
 import com.monogluco.app.presentation.theme.RosePrimary
 import com.monogluco.app.presentation.theme.SafeGreen
 import com.monogluco.app.presentation.theme.WarningAmber
@@ -71,12 +73,23 @@ internal fun FloatingSuggestedDoseBar(
     onScrollToBreakdown: () -> Unit,
     onQuickRegister: () -> Unit
 ) {
-    val accentColor = when {
-        result.exceedsMaxSafeDose || result.mood == MonkeyMood.VERY_HIGH_WORRIED -> DangerRed
-        result.mood == MonkeyMood.HIGH_WORRIED || result.mood == MonkeyMood.STACKING_WARNING -> WarningAmber
-        result.mood == MonkeyMood.HAPPY_IN_RANGE -> SafeGreen
-        result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
-        else -> RosePrimary
+    val isDark = LocalIsDarkTheme.current
+    val accentColor = if (isDark) {
+        when {
+            result.exceedsMaxSafeDose || result.mood == MonkeyMood.VERY_HIGH_WORRIED -> Color(0xFFFF8A80)
+            result.mood == MonkeyMood.HIGH_WORRIED || result.mood == MonkeyMood.STACKING_WARNING -> Color(0xFFFFB74D)
+            result.mood == MonkeyMood.HAPPY_IN_RANGE -> Color(0xFF6EE7B7)
+            result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> Color(0xFFCE93D8)
+            else -> RoseBright
+        }
+    } else {
+        when {
+            result.exceedsMaxSafeDose || result.mood == MonkeyMood.VERY_HIGH_WORRIED -> DangerRed
+            result.mood == MonkeyMood.HIGH_WORRIED || result.mood == MonkeyMood.STACKING_WARNING -> WarningAmber
+            result.mood == MonkeyMood.HAPPY_IN_RANGE -> SafeGreen
+            result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
+            else -> RosePrimary
+        }
     }
     val split = result.splitDosePlan?.takeIf { it.isSplittable }
     val unitsText = if (split != null) {
@@ -143,7 +156,7 @@ internal fun FloatingSuggestedDoseBar(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = accentColor,
-                    contentColor = Color.White
+                    contentColor = if (isDark) Color(0xFF1A1115) else Color.White
                 )
             ) {
                 Text(

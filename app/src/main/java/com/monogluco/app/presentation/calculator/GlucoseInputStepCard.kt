@@ -3,8 +3,6 @@ package com.monogluco.app.presentation.calculator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -74,13 +72,12 @@ internal fun StepNumberBadge(number: String) {
             text = number,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onPrimaryContainer
         )
     }
 }
 
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GlucoseInputStepCard(
     glucoseInput: String,
@@ -212,14 +209,22 @@ internal fun GlucoseInputStepCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            FlowRow(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             ) {
-                MiniInfoChip("Rango $normalMin–$normalMax")
-                MiniInfoChip("Meta $target")
-                MiniInfoChip("1 U = -$isf / ${carbRatio}g")
+                Text(
+                    text = "Rango $normalMin–$normalMax  ·  Meta $target  ·  1 U = -$isf / ${carbRatio}g",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                )
             }
 
             AnimatedVisibility(visible = hasDraftData) {
@@ -324,7 +329,7 @@ internal fun TrendArrowSelector(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .height(48.dp)
                         .semantics {
                             contentDescription = "${trend.label} (${trend.symbol})"
                         },
@@ -366,25 +371,5 @@ internal fun TrendArrowSelector(
                 )
             }
         }
-    }
-}
-
-
-@Composable
-internal fun MiniInfoChip(text: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
     }
 }
