@@ -99,9 +99,11 @@ fun MonkeyAvatarCard(
                 listOf(Color(0xFF133B2B), Color(0xFF1A2923))
             MonkeyMood.CALM_SLIGHTLY_HIGH ->
                 listOf(Color(0xFF341F3D), Color(0xFF251A2B))
+            MonkeyMood.VERY_HIGH_WORRIED ->
+                listOf(Color(0xFF4C1C1B), Color(0xFF2D1617))
             MonkeyMood.HYPO_ALERT ->
                 listOf(Color(0xFF47181D), Color(0xFF2B1518))
-            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
+            MonkeyMood.HIGH_WORRIED, MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
                 listOf(Color(0xFF422C12), Color(0xFF2B2015))
         }
     } else {
@@ -110,8 +112,9 @@ fun MonkeyAvatarCard(
             MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF1FDF7))
             MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC))
             MonkeyMood.SPEAKING_DOSE -> listOf(Color(0xFFFFD4E5), Color(0xFFFFF1F6))
+            MonkeyMood.VERY_HIGH_WORRIED -> listOf(Color(0xFFFFD8D4), Color(0xFFFFF2F0))
             MonkeyMood.HYPO_ALERT -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF2F2))
-            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
+            MonkeyMood.HIGH_WORRIED, MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED ->
                 listOf(Color(0xFFFFE9C2), Color(0xFFFFF9EB))
         }
     }
@@ -121,8 +124,8 @@ fun MonkeyAvatarCard(
             MonkeyMood.IDLE, MonkeyMood.SPEAKING_DOSE -> RoseBright
             MonkeyMood.HAPPY_IN_RANGE -> Color(0xFF6EE7B7)
             MonkeyMood.CALM_SLIGHTLY_HIGH -> Color(0xFFCE93D8)
-            MonkeyMood.HYPO_ALERT -> Color(0xFFFF8A80)
-            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> Color(0xFFFFB74D)
+            MonkeyMood.VERY_HIGH_WORRIED, MonkeyMood.HYPO_ALERT -> Color(0xFFFF8A80)
+            MonkeyMood.HIGH_WORRIED, MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> Color(0xFFFFB74D)
         }
     } else {
         when (mood) {
@@ -130,8 +133,8 @@ fun MonkeyAvatarCard(
             MonkeyMood.HAPPY_IN_RANGE -> SafeGreen
             MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
             MonkeyMood.SPEAKING_DOSE -> DoseRose
-            MonkeyMood.HYPO_ALERT -> DangerRed
-            MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> WarningAmber
+            MonkeyMood.VERY_HIGH_WORRIED, MonkeyMood.HYPO_ALERT -> DangerRed
+            MonkeyMood.HIGH_WORRIED, MonkeyMood.STACKING_WARNING, MonkeyMood.TYPO_BLOCKED -> WarningAmber
         }
     }
 
@@ -143,6 +146,8 @@ fun MonkeyAvatarCard(
         MonkeyMood.HAPPY_IN_RANGE -> "¡Estás impecable!"
         MonkeyMood.CALM_SLIGHTLY_HIGH -> "Apenitas arriba · 0 U"
         MonkeyMood.SPEAKING_DOSE -> "Esto te toca ahora"
+        MonkeyMood.HIGH_WORRIED -> "Un poco alta · Corregimos"
+        MonkeyMood.VERY_HIGH_WORRIED -> "¡Bastante alta! A bajarla"
         MonkeyMood.HYPO_ALERT -> "¡Cuidate! Glucosa baja"
         MonkeyMood.STACKING_WARNING -> "Atención con la dosis"
         MonkeyMood.TYPO_BLOCKED -> "Revisá ese número"
@@ -261,7 +266,12 @@ private fun MonkeyPortraitAvatar(
     // Pulso breve al cambiar el mensaje + flotación suave GPU-accelerated en graphicsLayer (0 recomposiciones)
     val popScaleAnim = remember { Animatable(1f) }
     LaunchedEffect(messageKey, mood) {
-        if (mood == MonkeyMood.SPEAKING_DOSE || mood == MonkeyMood.HYPO_ALERT) {
+        if (
+            mood == MonkeyMood.SPEAKING_DOSE ||
+            mood == MonkeyMood.HIGH_WORRIED ||
+            mood == MonkeyMood.VERY_HIGH_WORRIED ||
+            mood == MonkeyMood.HYPO_ALERT
+        ) {
             popScaleAnim.animateTo(1.06f, tween(durationMillis = 150, easing = FastOutSlowInEasing))
             popScaleAnim.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
         } else {
@@ -319,7 +329,9 @@ private fun drawableForMood(mood: MonkeyMood): Int = when (mood) {
     MonkeyMood.HAPPY_IN_RANGE -> R.drawable.monkey_happy
     MonkeyMood.CALM_SLIGHTLY_HIGH -> R.drawable.monkey_calm
     MonkeyMood.SPEAKING_DOSE -> R.drawable.monkey_speaking
-    MonkeyMood.HYPO_ALERT -> R.drawable.monkey_hypo
+    MonkeyMood.HIGH_WORRIED -> R.drawable.monkey_warning
+    MonkeyMood.VERY_HIGH_WORRIED -> R.drawable.monkey_very_worried
+    MonkeyMood.HYPO_ALERT -> R.drawable.monkey_very_worried
     MonkeyMood.STACKING_WARNING -> R.drawable.monkey_warning
     MonkeyMood.TYPO_BLOCKED -> R.drawable.monkey_typo
 }

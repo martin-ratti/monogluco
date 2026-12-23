@@ -72,8 +72,8 @@ internal fun FloatingSuggestedDoseBar(
     onQuickRegister: () -> Unit
 ) {
     val accentColor = when {
-        result.exceedsMaxSafeDose -> DangerRed
-        result.mood == MonkeyMood.STACKING_WARNING -> WarningAmber
+        result.exceedsMaxSafeDose || result.mood == MonkeyMood.VERY_HIGH_WORRIED -> DangerRed
+        result.mood == MonkeyMood.HIGH_WORRIED || result.mood == MonkeyMood.STACKING_WARNING -> WarningAmber
         result.mood == MonkeyMood.HAPPY_IN_RANGE -> SafeGreen
         result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> CalmPlum
         else -> RosePrimary
@@ -122,6 +122,7 @@ internal fun FloatingSuggestedDoseBar(
                         text = when {
                             result.exceedsMaxSafeDose -> "Dosis alta sugerida"
                             split != null -> "Dosis dividida"
+                            result.mood == MonkeyMood.VERY_HIGH_WORRIED -> "Glucemia muy alta"
                             else -> "Dosis sugerida"
                         },
                         style = MaterialTheme.typography.labelLarge,
@@ -147,7 +148,7 @@ internal fun FloatingSuggestedDoseBar(
             ) {
                 Text(
                     text = when {
-                        result.exceedsMaxSafeDose -> "Revisar"
+                        result.exceedsMaxSafeDose || result.isImpendingHypoglycemia -> "Revisar"
                         split != null -> "Ver"
                         result.suggestedUnits > 0.0 -> "Registrar"
                         else -> "Guardar"

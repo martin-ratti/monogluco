@@ -268,7 +268,8 @@ internal fun ResultSummaryCard(
             val (gradient, accentColor) = if (isDark) {
                 when {
                     result.exceedsMaxSafeDose -> listOf(Color(0xFF47181D), Color(0xFF2B1518)) to Color(0xFFFF8A80)
-                    result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFF422C12), Color(0xFF2B2015)) to Color(0xFFFFB74D)
+                    result.mood == MonkeyMood.VERY_HIGH_WORRIED -> listOf(Color(0xFF4C1C1B), Color(0xFF2D1617)) to Color(0xFFFF8A80)
+                    result.mood == MonkeyMood.HIGH_WORRIED || result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFF422C12), Color(0xFF2B2015)) to Color(0xFFFFB74D)
                     result.mood == MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFF133B2B), Color(0xFF1A2923)) to Color(0xFF6EE7B7)
                     result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFF341F3D), Color(0xFF251A2B)) to Color(0xFFCE93D8)
                     else -> listOf(Color(0xFF3A1D2B), Color(0xFF281620)) to RoseBright
@@ -276,7 +277,8 @@ internal fun ResultSummaryCard(
             } else {
                 when {
                     result.exceedsMaxSafeDose -> listOf(Color(0xFFFFD8D8), Color(0xFFFFF1F1)) to DangerRed
-                    result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8)) to WarningAmber
+                    result.mood == MonkeyMood.VERY_HIGH_WORRIED -> listOf(Color(0xFFFFD8D4), Color(0xFFFFF2F0)) to DangerRed
+                    result.mood == MonkeyMood.HIGH_WORRIED || result.mood == MonkeyMood.STACKING_WARNING -> listOf(Color(0xFFFFE9C2), Color(0xFFFFF8E8)) to WarningAmber
                     result.mood == MonkeyMood.HAPPY_IN_RANGE -> listOf(Color(0xFFD6F9E8), Color(0xFFF0FDF6)) to SafeGreen
                     result.mood == MonkeyMood.CALM_SLIGHTLY_HIGH -> listOf(Color(0xFFF3E5F5), Color(0xFFFFF7FC)) to CalmPlum
                     else -> listOf(Color(0xFFFFD6E7), Color(0xFFFFF1F7)) to DoseRose

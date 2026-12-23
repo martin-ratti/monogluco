@@ -41,6 +41,7 @@ class CalculateBolusUseCase {
             }
         }
         val foodSummary = UnitsFormatter.joinSpanishList(foodItems)
+        val firstName = params.patientName.trim().substringBefore(" ").takeIf { it.isNotEmpty() }
 
         val trimmed = glucoseInput.trim()
         if (trimmed.isEmpty()) {
@@ -49,7 +50,12 @@ class CalculateBolusUseCase {
                     monkeyMessage = "¡Qué rico, $foodSummary! Poné arriba en cuánto estás así te calculo cuántas unidades te tocan."
                 )
             } else {
-                BolusCalculationResult.WaitingInput()
+                val greeting = if (firstName != null) {
+                    "¡Hola $firstName! Poné en cuánto está tu glucemia y si vas a comer algo así te digo cuántas unidades te tocan."
+                } else {
+                    "¡Hola! Poné en cuánto está tu glucemia y si vas a comer algo así te digo cuántas unidades te tocan."
+                }
+                BolusCalculationResult.WaitingInput(monkeyMessage = greeting)
             }
         }
 
@@ -59,10 +65,27 @@ class CalculateBolusUseCase {
                 monkeyMessage = "Ese valor no parece un número válido. Ingresá tu glucemia en mg/dL."
             )
 
+        if (trimmed.length == 1 && glucose in 1..9) {
+            val typingMessage = if (foodItems.isNotEmpty()) {
+                "Seguí escribiendo tu glucemia para calcular con $foodSummary..."
+            } else {
+                "Seguí escribiendo tu glucemia en mg/dL..."
+            }
+            return BolusCalculationResult.WaitingInput(
+                monkeyMessage = typingMessage,
+                mood = MonkeyMood.IDLE
+            )
+        }
+
         if (glucose < MIN_VALID_GLUCOSE || glucose > MAX_VALID_GLUCOSE) {
+            val errorMessage = if (glucose < MIN_VALID_GLUCOSE) {
+                "Ese valor ($glucose mg/dL) es demasiado bajo para calcular. Revisá si falta algún dígito."
+            } else {
+                "Mmm, ¿pusiste un número de más? Revisá ese $glucose mg/dL antes de calcular."
+            }
             return BolusCalculationResult.InvalidInput(
                 rawGlucose = glucose,
-                monkeyMessage = "Mmm, ¿pusiste un número de más? Revisá ese $glucose mg/dL antes de calcular."
+                monkeyMessage = errorMessage
             )
         }
 
@@ -170,17 +193,26 @@ class CalculateBolusUseCase {
         val hasActiveInsulinWarning = appliedIobDeduction > 0.05
         val exceedsMaxSafeDose = suggestedUnits > params.maxSafeDoseUnits
 
+        val aboveNormalMax = glucose - params.normalRangeMaxMgDl
+        val isVeryHigh = aboveNormalMax >= VERY_HIGH_WORRIED_DELTA_MG_DL
+        val isModeratelyHigh = aboveNormalMax >= HIGH_WORRIED_DELTA_MG_DL
+
         val mood = when {
             exceedsMaxSafeDose || hasActiveInsulinWarning || isImpendingHypo -> MonkeyMood.STACKING_WARNING
             suggestedUnits <= 0.0 && isWithinNormalRange && glucoseTrend == GlucoseTrend.RISING_FAST -> MonkeyMood.CALM_SLIGHTLY_HIGH
             suggestedUnits <= 0.0 && isWithinNormalRange -> MonkeyMood.HAPPY_IN_RANGE
             suggestedUnits <= 0.0 && !isWithinNormalRange -> MonkeyMood.CALM_SLIGHTLY_HIGH
+            isVeryHigh -> MonkeyMood.VERY_HIGH_WORRIED
+            isModeratelyHigh -> MonkeyMood.HIGH_WORRIED
             else -> MonkeyMood.SPEAKING_DOSE
         }
 
         val message = buildMonkeyMessage(
             glucose = glucose,
             isWithinNormalRange = isWithinNormalRange,
+            isModeratelyHigh = isModeratelyHigh,
+            isVeryHigh = isVeryHigh,
+            firstName = firstName,
             foodItems = foodItems,
             foodSummary = foodSummary,
             rawCorrectionUnits = rawCorrectionUnits,
@@ -238,6 +270,9 @@ class CalculateBolusUseCase {
     private fun buildMonkeyMessage(
         glucose: Int,
         isWithinNormalRange: Boolean,
+        isModeratelyHigh: Boolean,
+        isVeryHigh: Boolean,
+        firstName: String?,
         foodItems: List<String>,
         foodSummary: String,
         rawCorrectionUnits: Double,
@@ -285,12 +320,17 @@ class CalculateBolusUseCase {
             // Caso 2b: Da 0 U y está dentro de su rango normal (sin comidas)
             suggestedUnits <= 0.0 && isWithinNormalRange -> {
                 if (inRangeStreak >= 2) {
-                    "¡Qué crack! Ya llevás ${inRangeStreak + 1} controles seguidos en tu rango ($glucose mg/dL). 0 unidades."
+                    if (firstName != null) {
+                        "¡Qué crack, $firstName! Ya llevás ${inRangeStreak + 1} controles seguidos en tu rango ($glucose mg/dL). 0 unidades."
+                    } else {
+                        "¡Qué crack! Ya llevás ${inRangeStreak + 1} controles seguidos en tu rango ($glucose mg/dL). 0 unidades."
+                    }
                 } else {
+                    val namePart = if (firstName != null) ", $firstName" else ""
                     when (glucose % 3) {
-                        0 -> "¡Estás impecable en $glucose mg/dL (rango ${params.normalRangeMinMgDl}–${params.normalRangeMaxMgDl})! No necesitás insulina."
-                        1 -> "¡Genial ese $glucose mg/dL! Estás re bien dentro de tu rango, 0 unidades."
-                        else -> "¡Qué buen control ($glucose mg/dL)! Estás en tu rango normal, no hace falta ponerte insulina."
+                        0 -> "¡Estás impecable$namePart en $glucose mg/dL (rango ${params.normalRangeMinMgDl}–${params.normalRangeMaxMgDl})! No necesitás insulina."
+                        1 -> "¡Genial ese $glucose mg/dL$namePart! Estás re bien dentro de tu rango, 0 unidades."
+                        else -> "¡Qué buen control$namePart ($glucose mg/dL)! Estás en tu rango normal, no hace falta ponerte insulina."
                     }
                 }
             }
@@ -301,8 +341,13 @@ class CalculateBolusUseCase {
             }
 
             // Caso 4: Dosis > 0 U, SIN comida ni extras (solo corrección)
-            foodItems.isEmpty() -> {
-                "Estás en $glucose mg/dL. Para bajar a ${params.targetGlucoseMgDl} te tenés que poner ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina."
+            foodItems.isEmpty() -> when {
+                isVeryHigh ->
+                    "¡Epa, está bastante alta ($glucose mg/dL)! Para bajar a ${params.targetGlucoseMgDl} ponete ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina, tomá agua y chequeate en 2 hs."
+                isModeratelyHigh ->
+                    "Uh, subió un poco ($glucose mg/dL). Tranqui, para bajar a ${params.targetGlucoseMgDl} te tenés que poner ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina."
+                else ->
+                    "Estás en $glucose mg/dL. Para bajar a ${params.targetGlucoseMgDl} te tenés que poner ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina."
             }
 
             // Caso 5: Dosis > 0 U, CON comida/extra y dentro del rango normal (sin corrección por glucemia)
@@ -326,6 +371,12 @@ class CalculateBolusUseCase {
                     mode = params.roundingMode
                 )
                 when {
+                    isVeryHigh -> {
+                        "¡Uff, está bastante alta ($glucose mg/dL)! Entre bajarla y comer $foodSummary te tocan ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina. Tomá agua y chequeate en 2 hs."
+                    }
+                    isModeratelyHigh && roundedCorr > 0.0 && abs(roundedCorr - suggestedUnits) >= 0.01 -> {
+                        "Subió un poco ($glucose mg/dL: ${UnitsFormatter.format(roundedCorr)} ${UnitsFormatter.unitWord(roundedCorr)}), y sumando $foodSummary te tenés que poner ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina."
+                    }
                     roundedCorr <= 0.0 -> {
                         "Estás apenitas arriba ($glucose mg/dL) y vas a comer $foodSummary; sumando todo te tocan ${UnitsFormatter.format(suggestedUnits)} ${UnitsFormatter.unitWord(suggestedUnits)} de insulina."
                     }
@@ -399,5 +450,7 @@ class CalculateBolusUseCase {
         const val MIN_VALID_GLUCOSE = 20
         const val MAX_VALID_GLUCOSE = 600
         const val MAX_TREND_ADJUSTMENT_UNITS = 3.0
+        const val HIGH_WORRIED_DELTA_MG_DL = 50
+        const val VERY_HIGH_WORRIED_DELTA_MG_DL = 120
     }
 }

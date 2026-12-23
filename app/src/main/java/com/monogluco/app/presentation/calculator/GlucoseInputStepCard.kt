@@ -1,5 +1,6 @@
 package com.monogluco.app.presentation.calculator
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,10 +30,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SouthEast
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +43,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monogluco.app.domain.model.GlucoseTrend
+import com.monogluco.app.domain.usecase.CalculateBolusUseCase
 import com.monogluco.app.presentation.theme.dangerStatusColors
 import com.monogluco.app.presentation.theme.highDoseStatusColors
 import com.monogluco.app.presentation.theme.safeStatusColors
@@ -103,9 +106,15 @@ internal fun GlucoseInputStepCard(
     val numeric = glucoseInput.toIntOrNull()
     val statusPill: Pair<String, Pair<Color, Color>>? = when {
         numeric == null -> null
-        numeric < 20 || numeric > 600 -> "Revisar" to (warning.container to warning.accent)
+        glucoseInput.length == 1 && numeric in 1..9 -> null
+        numeric < CalculateBolusUseCase.MIN_VALID_GLUCOSE || numeric > CalculateBolusUseCase.MAX_VALID_GLUCOSE ->
+            "Revisar" to (warning.container to warning.accent)
         numeric < normalMin -> "Baja" to (danger.container to danger.accent)
         numeric <= normalMax -> "En tu rango" to (safe.container to safe.accent)
+        numeric >= normalMax + CalculateBolusUseCase.VERY_HIGH_WORRIED_DELTA_MG_DL ->
+            "Muy alta" to (danger.container to danger.accent)
+        numeric >= normalMax + CalculateBolusUseCase.HIGH_WORRIED_DELTA_MG_DL ->
+            "Un poco alta" to (warning.container to warning.accent)
         else -> "Arriba del rango" to (high.container to high.content)
     }
 
@@ -142,20 +151,6 @@ internal fun GlucoseInputStepCard(
                             color = colors.second,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
-                    }
-                } else if (hasDraftData) {
-                    TextButton(onClick = onResetAll) {
-                        Text("Limpiar todo", color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-            if (statusPill != null && hasDraftData) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onResetAll) {
-                        Text("Limpiar todo", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -225,6 +220,48 @@ internal fun GlucoseInputStepCard(
                 MiniInfoChip("Rango $normalMin–$normalMax")
                 MiniInfoChip("Meta $target")
                 MiniInfoChip("1 U = -$isf / ${carbRatio}g")
+            }
+
+            AnimatedVisibility(visible = hasDraftData) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                    Surface(
+                        onClick = onResetAll,
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Limpiar todo",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
         }
     }
