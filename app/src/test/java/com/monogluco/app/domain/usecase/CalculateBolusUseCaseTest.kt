@@ -76,8 +76,67 @@ class CalculateBolusUseCaseTest {
         assertEquals(2.0, result.rawCorrectionUnits, 0.001)
         assertEquals(0.0, result.rawMealUnits, 0.001)
         assertEquals(2.0, result.suggestedUnits, 0.001)
-        assertEquals(MonkeyMood.SPEAKING_DOSE, result.mood)
+        assertEquals(MonkeyMood.HIGH_WORRIED, result.mood)
         assertTrue(result.monkeyMessage.contains("2 unidades"))
+    }
+
+    @Test
+    fun `high glucose moods scale relative to configured normalRangeMax`() {
+        // Default max = 150 -> 185 = SPEAKING_DOSE, 200 & 269 = HIGH_WORRIED, 270 = VERY_HIGH_WORRIED
+        val mildHigh = useCase("185", emptyList(), params = defaultParams) as BolusCalculationResult.SuggestedDose
+        val modLowBound = useCase("200", emptyList(), params = defaultParams) as BolusCalculationResult.SuggestedDose
+        val modHighBound = useCase("269", emptyList(), params = defaultParams) as BolusCalculationResult.SuggestedDose
+        val veryHigh = useCase("270", emptyList(), params = defaultParams) as BolusCalculationResult.SuggestedDose
+
+        assertEquals(MonkeyMood.SPEAKING_DOSE, mildHigh.mood)
+        assertEquals(MonkeyMood.HIGH_WORRIED, modLowBound.mood)
+        assertEquals(MonkeyMood.HIGH_WORRIED, modHighBound.mood)
+        assertEquals(MonkeyMood.VERY_HIGH_WORRIED, veryHigh.mood)
+        assertTrue(veryHigh.monkeyMessage.contains("bastante alta"))
+        assertTrue(veryHigh.monkeyMessage.contains("tomá agua"))
+
+        // Custom max = 140 -> 190 = HIGH_WORRIED (+50), 260 = VERY_HIGH_WORRIED (+120)
+        val customParams = defaultParams.copy(normalRangeMaxMgDl = 140, targetGlucoseMgDl = 130)
+        val customMod = useCase("190", emptyList(), params = customParams) as BolusCalculationResult.SuggestedDose
+        val customVery = useCase("260", emptyList(), params = customParams) as BolusCalculationResult.SuggestedDose
+        assertEquals(MonkeyMood.HIGH_WORRIED, customMod.mood)
+        assertEquals(MonkeyMood.VERY_HIGH_WORRIED, customVery.mood)
+    }
+
+    @Test
+    fun `single digit 1 to 9 waits calmly while 0 and 10 to 19 show invalid low message`() {
+        listOf("1", "2", "9").forEach { digit ->
+            val waiting = useCase(digit, emptyList(), params = defaultParams)
+            assertTrue("Expected WaitingInput for $digit", waiting is BolusCalculationResult.WaitingInput)
+            assertEquals(MonkeyMood.IDLE, waiting.mood)
+            assertTrue(waiting.monkeyMessage.contains("Seguí escribiendo"))
+        }
+
+        val zero = useCase("0", emptyList(), params = defaultParams)
+        assertTrue(zero is BolusCalculationResult.InvalidInput)
+        assertEquals(MonkeyMood.TYPO_BLOCKED, zero.mood)
+        assertTrue(zero.monkeyMessage.contains("demasiado bajo"))
+
+        val fifteen = useCase("15", emptyList(), params = defaultParams)
+        assertTrue(fifteen is BolusCalculationResult.InvalidInput)
+        assertEquals(MonkeyMood.TYPO_BLOCKED, fifteen.mood)
+        assertTrue(fifteen.monkeyMessage.contains("demasiado bajo"))
+    }
+
+    @Test
+    fun `patientName personalizes greeting and in-range streak celebrations`() {
+        val namedParams = defaultParams.copy(patientName = "Mora Gómez")
+
+        val greeting = useCase("", emptyList(), params = namedParams) as BolusCalculationResult.WaitingInput
+        assertTrue(greeting.monkeyMessage.contains("¡Hola Mora!"))
+
+        val inRange = useCase("120", emptyList(), params = namedParams) as BolusCalculationResult.SuggestedDose
+        assertEquals(MonkeyMood.HAPPY_IN_RANGE, inRange.mood)
+        assertTrue(inRange.monkeyMessage.contains("Mora"))
+
+        val streak = useCase("120", emptyList(), inRangeStreak = 3, params = namedParams) as BolusCalculationResult.SuggestedDose
+        assertTrue(streak.monkeyMessage.contains("Mora"))
+        assertTrue(streak.monkeyMessage.contains("4 controles seguidos"))
     }
 
     @Test

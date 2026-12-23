@@ -56,7 +56,8 @@ class SettingsViewModelTest {
             targetGlucose = 150,
             sensitivityFactor = 35,
             carbRatio = 15,
-            penStep = PenStep.HALF_UNIT
+            penStep = PenStep.HALF_UNIT,
+            patientName = "  Mora  "
         )
         advanceUntilIdle()
 
@@ -68,6 +69,7 @@ class SettingsViewModelTest {
         assertEquals(35, saved.sensitivityFactorMgDlPerUnit)
         assertEquals(15, saved.carbRatioGramsPerUnit)
         assertEquals(PenStep.HALF_UNIT, saved.penStepUnits)
+        assertEquals("Mora", saved.patientName)
 
         collectJob.cancel()
     }

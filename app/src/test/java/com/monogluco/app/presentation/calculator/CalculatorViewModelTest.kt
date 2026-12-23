@@ -559,6 +559,136 @@ class CalculatorViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `onToggleVoiceMute preserves base ISF and carbRatio when time slot parameters are enabled`() = runTest {
+        val baseParams = InsulinParameters(
+            sensitivityFactorMgDlPerUnit = 35,
+            carbRatioGramsPerUnit = 15,
+            useTimeSlotParameters = true,
+            morningIsf = 28,
+            morningCarbRatio = 10,
+            afternoonIsf = 40,
+            afternoonCarbRatio = 18,
+            nightIsf = 50,
+            nightCarbRatio = 20,
+            isVoiceMuted = true
+        )
+        val settingsRepo = FakeSettingsRepository(baseParams)
+        val morningUtc = 1_765_792_800_000L // 10:00 UTC -> MORNING
+        val viewModel = CalculatorViewModel(
+            settingsRepository = settingsRepo,
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = FakeDoseHistoryRepository(),
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { morningUtc },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        advanceUntilIdle()
+        assertEquals(28, viewModel.uiState.value.parameters.sensitivityFactorMgDlPerUnit)
+
+        viewModel.onToggleVoiceMute()
+        advanceUntilIdle()
+
+        val persisted = settingsRepo.state.value
+        assertFalse(persisted.isVoiceMuted)
+        assertEquals(35, persisted.sensitivityFactorMgDlPerUnit)
+        assertEquals(15, persisted.carbRatioGramsPerUnit)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `completing split second dose with customUnits records adjusted units`() = runTest {
+        val historyRepo = FakeDoseHistoryRepository()
+        val scheduler = FakeReminderScheduler()
+        val now = 1_765_100_000_000L
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = scheduler,
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { now },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        viewModel.onGlucoseChanged("220")
+        viewModel.onToggleHighFatMeal(true)
+        advanceUntilIdle()
+        viewModel.onRegisterSplitFirstDose()
+        advanceUntilIdle()
+
+        viewModel.onCompleteSplitSecondDose("145", customUnits = 0.5)
+        advanceUntilIdle()
+
+        val secondRecord = historyRepo.records.value.first()
+        assertEquals(145, secondRecord.glucoseMgDl)
+        assertEquals(0.5, secondRecord.appliedUnits, 0.001)
+        assertEquals(0.5, secondRecord.mealUnits, 0.001)
+        assertEquals(null, viewModel.uiState.value.pendingSplitDose)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `onUndoClearBasal restores previous basal timestamp after clearing`() = runTest {
+        val historyRepo = FakeDoseHistoryRepository()
+        val now = 1_765_100_000_000L
+        val viewModel = CalculatorViewModel(
+            settingsRepository = FakeSettingsRepository(),
+            mealPresetRepository = FakeMealPresetRepository(),
+            doseHistoryRepository = historyRepo,
+            voicePlayer = FakeVoicePlayer(),
+            reminderScheduler = FakeReminderScheduler(),
+            calculateBolusUseCase = CalculateBolusUseCase(),
+            calculateActiveInsulinUseCase = CalculateActiveInsulinUseCase(),
+            computationDispatcher = testDispatcher,
+            clockMillis = { now },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val emittedEffects = mutableListOf<CalculatorEffect>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        val effectsJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.effects.collect { emittedEffects.add(it) }
+        }
+        advanceUntilIdle()
+
+        viewModel.onToggleBasalToday()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isBasalAppliedToday)
+
+        viewModel.onToggleBasalToday()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isBasalAppliedToday)
+        val undoEffect = emittedEffects.filterIsInstance<CalculatorEffect.ShowUndoableBasalClear>().single()
+        assertEquals(now, undoEffect.previousTimestampMillis)
+
+        viewModel.onUndoClearBasal(undoEffect.previousTimestampMillis)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isBasalAppliedToday)
+
+        effectsJob.cancel()
+        collectJob.cancel()
+    }
 }
 
 internal class FakeSettingsRepository(
