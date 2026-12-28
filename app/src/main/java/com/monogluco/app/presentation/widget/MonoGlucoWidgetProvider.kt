@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.monogluco.app.MainActivity
 import com.monogluco.app.MonoGlucoApplication
 import com.monogluco.app.R
+import com.monogluco.app.data.notifications.ReminderBroadcastReceiver
 import com.monogluco.app.di.AppContainer
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import kotlinx.coroutines.CancellationException
@@ -24,27 +25,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class MonoGlucoWidgetProvider : AppWidgetProvider() {
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_WIDGET_MARK_BASAL) {
-            val pendingResult = goAsync()
-            val appContext = context.applicationContext
-            val container = (appContext as? MonoGlucoApplication)?.container ?: AppContainer(appContext)
-            CoroutineScope(SupervisorJob() + container.dispatchers.io).launch {
-                try {
-                    container.doseHistoryRepository.markBasalAppliedToday(System.currentTimeMillis())
-                    refreshAllWidgets(appContext, container)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Ignora errores transitorios en background
-                } finally {
-                    pendingResult.finish()
-                }
-            }
-        }
-    }
 
     override fun onUpdate(
         context: Context,
@@ -67,16 +47,6 @@ class MonoGlucoWidgetProvider : AppWidgetProvider() {
             } finally {
                 pendingResult.finish()
             }
-        }
-    }
-
-    private suspend fun refreshAllWidgets(context: Context, container: AppContainer) {
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, MonoGlucoWidgetProvider::class.java))
-        if (ids.isEmpty()) return
-        val views = buildRemoteViews(context, container)
-        ids.forEach { widgetId ->
-            manager.updateAppWidget(widgetId, views)
         }
     }
 
@@ -120,8 +90,8 @@ class MonoGlucoWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val markBasalIntent = Intent(context, MonoGlucoWidgetProvider::class.java).apply {
-            action = ACTION_WIDGET_MARK_BASAL
+        val markBasalIntent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ReminderBroadcastReceiver.ACTION_MARK_BASAL_FROM_WIDGET
         }
         val markBasalPendingIntent = PendingIntent.getBroadcast(
             context,
@@ -163,7 +133,6 @@ class MonoGlucoWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_WIDGET_MARK_BASAL = "com.monogluco.app.ACTION_WIDGET_MARK_BASAL"
         private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val DATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM HH:mm")
     }

@@ -28,7 +28,8 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     ACTION_BASAL_REMINDER -> handleBasalReminder(appContext, container)
-                    ACTION_MARK_BASAL_FROM_NOTIFICATION -> {
+                    ACTION_MARK_BASAL_FROM_NOTIFICATION,
+                    ACTION_MARK_BASAL_FROM_WIDGET -> {
                         container.doseHistoryRepository.markBasalAppliedToday(System.currentTimeMillis())
                         MonoGlucoNotificationHelper.cancelNotification(
                             appContext,
@@ -134,6 +135,7 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_BASAL_REMINDER = "com.monogluco.app.ACTION_BASAL_REMINDER"
         const val ACTION_MARK_BASAL_FROM_NOTIFICATION = "com.monogluco.app.ACTION_MARK_BASAL_FROM_NOTIFICATION"
+        const val ACTION_MARK_BASAL_FROM_WIDGET = "com.monogluco.app.ACTION_MARK_BASAL_FROM_WIDGET"
         const val ACTION_POST_DOSE_REMINDER = "com.monogluco.app.ACTION_POST_DOSE_REMINDER"
         const val ACTION_HYPO_RECHECK_REMINDER = "com.monogluco.app.ACTION_HYPO_RECHECK_REMINDER"
         const val ACTION_SPLIT_DOSE_REMINDER = "com.monogluco.app.ACTION_SPLIT_DOSE_REMINDER"

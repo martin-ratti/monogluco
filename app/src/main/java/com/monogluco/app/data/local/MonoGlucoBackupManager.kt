@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 class MonoGlucoBackupManager(
     private val settingsRepository: SettingsRepository,
@@ -45,7 +46,18 @@ class MonoGlucoBackupManager(
 
     suspend fun importBackupJson(rawJson: String): Result<Int> = withContext(ioDispatcher) {
         try {
+            if (rawJson.length > MAX_BACKUP_JSON_CHARS) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("El archivo de respaldo supera el tamaño máximo permitido (5 MB).")
+                )
+            }
             val payload = json.decodeFromString<MonoGlucoBackupPayload>(rawJson)
+            if (payload.version !in 1..CURRENT_BACKUP_VERSION) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("Versión de respaldo no compatible: ${payload.version}")
+                )
+            }
+
             val rawParams = payload.parameters.toDomain()
             val safeMin = rawParams.normalRangeMinMgDl.coerceIn(
                 InsulinParameterValidator.MIN_NORMAL_LOW,
@@ -62,8 +74,8 @@ class MonoGlucoBackupManager(
                 targetGlucoseMgDl = safeTarget,
                 sensitivityFactorMgDlPerUnit = rawParams.sensitivityFactorMgDlPerUnit.coerceIn(5, 200),
                 carbRatioGramsPerUnit = rawParams.carbRatioGramsPerUnit.coerceIn(1, 60),
-                maxSafeDoseUnits = rawParams.maxSafeDoseUnits.coerceIn(1.0, 40.0),
-                activeInsulinDurationHours = rawParams.activeInsulinDurationHours.coerceIn(2.0, 6.0),
+                maxSafeDoseUnits = sanitizeFinite(rawParams.maxSafeDoseUnits, 15.0, 1.0, 40.0),
+                activeInsulinDurationHours = sanitizeFinite(rawParams.activeInsulinDurationHours, 4.0, 2.0, 6.0),
                 exerciseReductionPercent = rawParams.exerciseReductionPercent.coerceIn(0, 60),
                 morningIsf = rawParams.morningIsf.coerceIn(5, 200),
                 morningCarbRatio = rawParams.morningCarbRatio.coerceIn(1, 60),
@@ -73,11 +85,43 @@ class MonoGlucoBackupManager(
                 nightCarbRatio = rawParams.nightCarbRatio.coerceIn(1, 60),
                 basalReminderHour = rawParams.basalReminderHour.coerceIn(0, 23),
                 basalReminderMinute = rawParams.basalReminderMinute.coerceIn(0, 59),
+                patientName = rawParams.patientName.trim().take(60),
                 hasCompletedOnboarding = true
             )
 
-            val restoredMeals = payload.meals.map { it.toDomain() }
-            val restoredHistory = payload.history.map { it.toDomain() }
+            val restoredMeals = payload.meals
+                .map { it.toDomain() }
+                .mapNotNull { meal ->
+                    val cleanName = meal.name.trim().take(80)
+                    if (cleanName.isBlank()) {
+                        null
+                    } else {
+                        meal.copy(
+                            id = meal.id.trim().takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString(),
+                            name = cleanName,
+                            emoji = meal.emoji.trim().take(8),
+                            insulinUnits = sanitizeFinite(meal.insulinUnits, 0.0, 0.0, 50.0),
+                            carbsGrams = meal.carbsGrams.coerceIn(0, 1000),
+                            smallExample = meal.smallExample.trim().take(120),
+                            mediumExample = meal.mediumExample.trim().take(120),
+                            largeExample = meal.largeExample.trim().take(120)
+                        )
+                    }
+                }
+
+            val restoredHistory = payload.history
+                .map { it.toDomain() }
+                .map { rec ->
+                    rec.copy(
+                        id = rec.id.trim().takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString(),
+                        glucoseMgDl = rec.glucoseMgDl.coerceIn(1, 1500),
+                        mealSummary = rec.mealSummary.trim().take(200),
+                        correctionUnits = sanitizeFinite(rec.correctionUnits, 0.0, 0.0, 100.0),
+                        mealUnits = sanitizeFinite(rec.mealUnits, 0.0, 0.0, 100.0),
+                        appliedUnits = sanitizeFinite(rec.appliedUnits, 0.0, 0.0, 100.0),
+                        note = rec.note.trim().take(500)
+                    )
+                }
 
             settingsRepository.updateParameters(sanitizedParams)
             if (restoredMeals.isNotEmpty()) {
@@ -103,7 +147,12 @@ class MonoGlucoBackupManager(
         }
     }
 
+    private fun sanitizeFinite(value: Double, fallback: Double, min: Double, max: Double): Double {
+        return if (value.isFinite()) value.coerceIn(min, max) else fallback
+    }
+
     private companion object {
         const val CURRENT_BACKUP_VERSION = 1
+        const val MAX_BACKUP_JSON_CHARS = 5 * 1024 * 1024
     }
 }
