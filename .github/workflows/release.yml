@@ -16,8 +16,6 @@ concurrency:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_FILE: ${{ runner.temp }}/monogluco-release.keystore
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,9 +26,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -38,7 +33,9 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
@@ -54,23 +51,25 @@ jobs:
             echo "ERROR: Faltan secrets de firma en GitHub (MONOGLUCO_KEYSTORE_BASE64, MONOGLUCO_KEYSTORE_PASSWORD, MONOGLUCO_KEY_ALIAS, MONOGLUCO_KEY_PASSWORD)."
             exit 1
           fi
+          KEYSTORE_FILE="$RUNNER_TEMP/monogluco-release.keystore"
           printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
           test -s "$KEYSTORE_FILE"
 
       - name: Build signed release APK
         env:
-          MONOGLUCO_KEYSTORE_PATH: ${{ runner.temp }}/monogluco-release.keystore
           MONOGLUCO_KEYSTORE_PASSWORD: ${{ secrets.MONOGLUCO_KEYSTORE_PASSWORD }}
           MONOGLUCO_KEY_ALIAS: ${{ secrets.MONOGLUCO_KEY_ALIAS }}
           MONOGLUCO_KEY_PASSWORD: ${{ secrets.MONOGLUCO_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          export MONOGLUCO_KEYSTORE_PATH="$RUNNER_TEMP/monogluco-release.keystore"
+          ./gradlew assembleRelease --no-daemon
 
       - name: Package APK and generate update-manifest.json
         id: pkg
         run: |
           META="app/build/outputs/apk/release/output-metadata.json"
           if [ ! -f "$META" ]; then
-            echo "ERROR: No se encontró $META"
+            echo "ERROR: No se encontro $META"
             exit 1
           fi
           VERSION_CODE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["elements"][0]["versionCode"])' "$META")
@@ -104,7 +103,7 @@ jobs:
 
       - name: Cleanup keystore
         if: always()
-        run: rm -f "$KEYSTORE_FILE"
+        run: rm -f "$RUNNER_TEMP/monogluco-release.keystore"
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
