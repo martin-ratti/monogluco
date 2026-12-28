@@ -45,6 +45,7 @@ class MonoGlucoApplication : Application() {
                         )
                 }
                 MonoGlucoWidgetUpdater.requestUpdate(this@MonoGlucoApplication)
+                container.appUpdateRepository.cleanupCachedApks()
             }
         }
     }

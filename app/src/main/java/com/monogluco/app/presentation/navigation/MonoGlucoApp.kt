@@ -1,9 +1,13 @@
 package com.monogluco.app.presentation.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -28,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +48,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.monogluco.app.BuildConfig
 import com.monogluco.app.di.AppContainer
 import com.monogluco.app.domain.model.AppThemeMode
 import com.monogluco.app.presentation.calculator.CalculatorScreen
@@ -56,6 +62,9 @@ import com.monogluco.app.presentation.onboarding.OnboardingScreen
 import com.monogluco.app.presentation.settings.SettingsScreen
 import com.monogluco.app.presentation.settings.SettingsViewModel
 import com.monogluco.app.presentation.theme.MonoGlucoTheme
+import com.monogluco.app.presentation.update.AppUpdateDialog
+import com.monogluco.app.presentation.update.AppUpdateViewModel
+import com.monogluco.app.presentation.update.UpdateAvailableBanner
 
 private enum class MonoGlucoDestination(
     val route: String,
@@ -160,6 +169,20 @@ private fun MonoGlucoMainScaffold(
         }
     )
 
+    val appUpdateViewModel: AppUpdateViewModel = viewModel(
+        factory = simpleFactory {
+            AppUpdateViewModel(
+                appUpdateRepository = container.appUpdateRepository,
+                currentVersionCode = BuildConfig.VERSION_CODE
+            )
+        }
+    )
+    val updateState by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        appUpdateViewModel.triggerStartupAutoCheckIfNeeded()
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -232,24 +255,62 @@ private fun MonoGlucoMainScaffold(
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = MonoGlucoDestination.CALCULATOR.route,
-            modifier = Modifier.padding(innerPadding)
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
         ) {
-            composable(MonoGlucoDestination.CALCULATOR.route) {
-                CalculatorScreen(viewModel = calculatorViewModel)
+            AnimatedVisibility(
+                visible = updateState.showBanner && updateState.availableUpdate != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                updateState.availableUpdate?.let { update ->
+                    UpdateAvailableBanner(
+                        update = update,
+                        onOpenDialog = appUpdateViewModel::openUpdateDialog,
+                        onDismissForSession = appUpdateViewModel::dismissBannerForSession
+                    )
+                }
             }
-            composable(MonoGlucoDestination.MEALS.route) {
-                MealsScreen(viewModel = mealsViewModel)
-            }
-            composable(MonoGlucoDestination.HISTORY.route) {
-                HistoryScreen(viewModel = historyViewModel)
-            }
-            composable(MonoGlucoDestination.SETTINGS.route) {
-                SettingsScreen(viewModel = settingsViewModel)
+            NavHost(
+                navController = navController,
+                startDestination = MonoGlucoDestination.CALCULATOR.route,
+                modifier = Modifier.weight(1f)
+            ) {
+                composable(MonoGlucoDestination.CALCULATOR.route) {
+                    CalculatorScreen(viewModel = calculatorViewModel)
+                }
+                composable(MonoGlucoDestination.MEALS.route) {
+                    MealsScreen(viewModel = mealsViewModel)
+                }
+                composable(MonoGlucoDestination.HISTORY.route) {
+                    HistoryScreen(viewModel = historyViewModel)
+                }
+                composable(MonoGlucoDestination.SETTINGS.route) {
+                    SettingsScreen(
+                        viewModel = settingsViewModel,
+                        appUpdateViewModel = appUpdateViewModel
+                    )
+                }
             }
         }
+    }
+
+    val pendingUpdate = updateState.availableUpdate
+    if (updateState.showDialog && pendingUpdate != null) {
+        AppUpdateDialog(
+            currentVersionName = BuildConfig.VERSION_NAME,
+            update = pendingUpdate,
+            downloadState = updateState.downloadState,
+            onStartDownload = { appUpdateViewModel.startDownload(pendingUpdate) },
+            onCancelDownload = appUpdateViewModel::cancelDownload,
+            onDismiss = appUpdateViewModel::dismissDialog,
+            onSkipVersion = appUpdateViewModel::skipCurrentUpdate,
+            onNeedsInstallPermission = appUpdateViewModel::markNeedsInstallPermission,
+            onInstallLaunched = appUpdateViewModel::markInstallLaunched,
+            onInstallFailed = appUpdateViewModel::markInstallFailed
+        )
     }
 }
 

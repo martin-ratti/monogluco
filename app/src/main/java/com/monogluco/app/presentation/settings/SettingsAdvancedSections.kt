@@ -21,8 +21,11 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -49,6 +52,8 @@ import com.monogluco.app.domain.model.DoseRoundingMode
 import com.monogluco.app.domain.model.PenStep
 import com.monogluco.app.domain.usecase.UnitsFormatter
 import com.monogluco.app.presentation.theme.warningStatusColors
+import com.monogluco.app.presentation.update.AppUpdateUiState
+import com.monogluco.app.presentation.update.ManualUpdateCheckStatus
 
 @Composable
 internal fun TimeSlotsSettingsCard(
@@ -578,6 +583,115 @@ internal fun BackupSettingsCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Importar")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UpdatesSettingsCard(
+    currentVersionName: String,
+    updateState: AppUpdateUiState,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onAutoCheckWifiChange: (Boolean) -> Unit,
+    onCheckNow: () -> Unit,
+    onOpenAvailableUpdate: () -> Unit
+) {
+    val summary = when {
+        updateState.availableUpdate != null ->
+            "Nueva v${updateState.availableUpdate.versionName} disponible"
+        updateState.autoCheckOnWifi ->
+            "v$currentVersionName · Aviso automático con Wi-Fi"
+        else ->
+            "v$currentVersionName · Chequeo manual"
+    }
+    CollapsibleSettingsCard(
+        title = "Actualizaciones de la app",
+        summary = summary,
+        expanded = expanded,
+        onToggle = onToggleExpanded,
+        leadingIcon = Icons.Default.SystemUpdate
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Buscar al abrir solo con Wi-Fi",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "En segundo plano y sin bloquear la app. Ningún dato de salud sale del celular.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = updateState.autoCheckOnWifi,
+                    onCheckedChange = onAutoCheckWifiChange
+                )
+            }
+
+            val isChecking = updateState.manualCheckStatus is ManualUpdateCheckStatus.Checking
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onCheckNow,
+                    enabled = !isChecking,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (isChecking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Buscando...")
+                    } else {
+                        Text("Buscar actualizaciones")
+                    }
+                }
+                updateState.availableUpdate?.let { available ->
+                    Button(
+                        onClick = onOpenAvailableUpdate,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Ver v${available.versionName}")
+                    }
+                }
+            }
+
+            val statusMessage = when (val status = updateState.manualCheckStatus) {
+                ManualUpdateCheckStatus.Idle,
+                ManualUpdateCheckStatus.Checking -> null
+                ManualUpdateCheckStatus.UpToDate ->
+                    "Ya tenés la última versión instalada (v$currentVersionName)."
+                is ManualUpdateCheckStatus.Available ->
+                    "Se encontró MonoGluco v${status.update.versionName}."
+                ManualUpdateCheckStatus.Offline ->
+                    "Sin conexión a internet en este momento."
+                is ManualUpdateCheckStatus.Error ->
+                    status.message
+            }
+            if (statusMessage != null) {
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (updateState.manualCheckStatus is ManualUpdateCheckStatus.Error) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
             }
         }
     }

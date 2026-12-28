@@ -52,18 +52,24 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.monogluco.app.BuildConfig
 import com.monogluco.app.domain.model.InsulinParameterValidator
 import com.monogluco.app.domain.usecase.UnitsFormatter
+import com.monogluco.app.presentation.update.AppUpdateViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private const val MAX_BACKUP_FILE_BYTES = 5 * 1024 * 1024
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    appUpdateViewModel: AppUpdateViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     val params by viewModel.parameters.collectAsStateWithLifecycle()
+    val updateState = appUpdateViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -79,6 +85,7 @@ fun SettingsScreen(
     var expandedPen by rememberSaveable { mutableStateOf(false) }
     var expandedSafety by rememberSaveable { mutableStateOf(false) }
     var expandedBackup by rememberSaveable { mutableStateOf(false) }
+    var expandedUpdates by rememberSaveable { mutableStateOf(false) }
 
     val paramsSignature = remember(params, resetKey) { "${params.hashCode()}_$resetKey" }
 
@@ -168,13 +175,32 @@ fun SettingsScreen(
             scope.launch {
                 val readResult = runCatching {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
-                            it.readText()
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val out = ByteArrayOutputStream()
+                            val buffer = ByteArray(8 * 1024)
+                            var totalRead = 0
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                totalRead += read
+                                if (totalRead > MAX_BACKUP_FILE_BYTES) {
+                                    throw IllegalArgumentException("El archivo supera el tamaño máximo permitido (5 MB)")
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            out.toString(Charsets.UTF_8.name())
                         } ?: error("Archivo vacío")
                     }
                 }
                 readResult.onSuccess { raw -> pendingImportJson = raw }
-                    .onFailure { viewModel.notifyMessage("No se pudo leer el archivo seleccionado") }
+                    .onFailure { err ->
+                        val msg = if (err is IllegalArgumentException && err.message != null) {
+                            err.message!!
+                        } else {
+                            "No se pudo leer el archivo seleccionado"
+                        }
+                        viewModel.notifyMessage(msg)
+                    }
             }
         }
     )
@@ -438,6 +464,18 @@ fun SettingsScreen(
                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 }
             )
+
+            if (appUpdateViewModel != null && updateState != null) {
+                UpdatesSettingsCard(
+                    currentVersionName = BuildConfig.VERSION_NAME,
+                    updateState = updateState,
+                    expanded = expandedUpdates,
+                    onToggleExpanded = { expandedUpdates = !expandedUpdates },
+                    onAutoCheckWifiChange = appUpdateViewModel::setAutoCheckOnWifi,
+                    onCheckNow = appUpdateViewModel::checkManually,
+                    onOpenAvailableUpdate = appUpdateViewModel::openUpdateDialog
+                )
+            }
 
             Surface(
                 shape = RoundedCornerShape(16.dp),

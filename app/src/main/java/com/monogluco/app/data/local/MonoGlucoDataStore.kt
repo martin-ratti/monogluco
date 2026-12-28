@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -175,6 +176,30 @@ class MonoGlucoDataStore(
         }
     }
 
+    fun observeSkippedUpdateVersionCode(): Flow<Int?> = dataStore.data
+        .map { prefs -> prefs[KEY_SKIPPED_UPDATE_VERSION_CODE] }
+        .distinctUntilChanged()
+
+    suspend fun saveSkippedUpdateVersionCode(versionCode: Int?) {
+        dataStore.edit { prefs ->
+            if (versionCode == null) {
+                prefs.remove(KEY_SKIPPED_UPDATE_VERSION_CODE)
+            } else {
+                prefs[KEY_SKIPPED_UPDATE_VERSION_CODE] = versionCode
+            }
+        }
+    }
+
+    fun observeAutoCheckUpdatesOnWifi(): Flow<Boolean> = dataStore.data
+        .map { prefs -> prefs[KEY_AUTO_CHECK_UPDATES_WIFI] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun saveAutoCheckUpdatesOnWifi(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_CHECK_UPDATES_WIFI] = enabled
+        }
+    }
+
     private companion object {
         val KEY_PARAMETERS = stringPreferencesKey("insulin_parameters_json")
         val KEY_MEALS = stringPreferencesKey("meal_presets_json")
@@ -185,5 +210,7 @@ class MonoGlucoDataStore(
         val KEY_LAST_BASAL_TIMESTAMP = longPreferencesKey("last_basal_epoch_millis")
         val KEY_HYPO_TIMER_END_MILLIS = longPreferencesKey("hypo_timer_end_epoch_millis")
         val KEY_PENDING_SPLIT_DOSE = stringPreferencesKey("pending_split_dose_json")
+        val KEY_SKIPPED_UPDATE_VERSION_CODE = intPreferencesKey("skipped_update_version_code")
+        val KEY_AUTO_CHECK_UPDATES_WIFI = booleanPreferencesKey("auto_check_updates_wifi")
     }
 }
