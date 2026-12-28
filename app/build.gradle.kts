@@ -38,8 +38,8 @@ android {
         applicationId = "com.monogluco.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = (project.findProperty("versionCodeOverride") as? String)?.toIntOrNull() ?: 6
-        versionName = (project.findProperty("versionNameOverride") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
+        versionCode = (project.findProperty("versionCodeOverride") as? String)?.toIntOrNull() ?: 7
+        versionName = (project.findProperty("versionNameOverride") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.1"
 
         buildConfigField("String", "GITHUB_REPO_OWNER", "\"martin-ratti\"")
         buildConfigField("String", "GITHUB_REPO_NAME", "\"monogluco\"")

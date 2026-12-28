@@ -491,7 +491,7 @@ fun SettingsScreen(
             }
 
             Text(
-                text = "MonoGluco v${BuildConfig.VERSION_NAME}",
+                text = "MonoGluco v${BuildConfig.VERSION_NAME} (compilación ${BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
